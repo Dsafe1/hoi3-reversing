@@ -204,11 +204,23 @@ The breakpoint that would show either wrong: a logging breakpoint on `CChangeLaw
 
 Index: `disasm.py 0x682F60 0x118`, `0x9C0A40 0x240`, `0x4D2B60 0x300`, `0x679140 0x120`, `0x683C60`, `0x64F850 0x3c0`, `0x6559D0 0x140`, `0xA89600 0x360`, `0x661900 0x90`, `0x70EB80 0x200`.
 
+## 9. The filling of posts writes the cabinet itself (2026-11-21)
+
+`confirmed` statically. Fragment `threat-flag-and-post-filling.json`.
+
+- **`CCountry_FillMinisterPosts` (VA `0x4F06D0`-`0x4F08E1`, read whole) posts nothing.** A chosen minister is stored at `0x4F08B0`: `mov edx, [post+0x4C]; mov ecx, [country+0x618]; mov [ecx+edx*4], eax`. Its only calls are the holder's slot 8 (`0x4F0725`) and, on the lazy path of the government-positions singleton, `operator new`, `0x45BD30`, `0x9C55F0` and free. There is no `CChangeMinisterCommand` constructor (`0x54E230`) and no session call. This holds for all nine callers (`findRefs --callers`: `ReleaseProvinces`, `SetUpCountryForNewGame`, `MakeVassal`, `CCountry_HoldElection`, `CCreateVassalCommand::Execute`, `CLiberateCountryCommand::Execute`, `CGovernmentEffect::Execute`, `CCoupEffect::Execute`, `CReleaseVassalEffect::Execute`), none of them daily.
+- **The "CChangeMinisterCommands on the country's channel" are the AI's**: `CAIPoliticsMinister_FillVacantPosts` (rva `0x4A1D40`, the record's reading) news one per empty post and posts it. It runs under `ProcessAI`, which no new game's entry calls (section 7), so the first of those is posted in the first frame's AI pass and drained with the queue (section 8).
+- **Where the filling sits in the entry**: `0x4D7538` in `SetUpCountryForNewGame`, called at `0x65B4F2`; after it the function calls only `CCountry_AllotCabinetSeats` (`0x4D753E`), applies the ruling-ideology fallback and returns (`ret 4` at `0x4D757A`). Then `RecountUnitTotals` (`0x65B4F7`) and `Enter_SetNewGameShares` (`0x65B505`). So the posts are filled before the shares and before the first entry day.
+- **Why the shares do not count the filled ministers** (section 1's measurement): a minister acts through the country's modifier, and `RebuildStaticModifiers` (`0x4DDD80`, 23 direct callers) is called in Enter only at `0x65B2AC` (the set-up loop, before `SetUpCountryForNewGame`) and at `0x65C1A1` (the next per-country loop); inside `SetUpCountryForNewGame` the call at `0x4D7380` is at the `Laws` stretch, before the fill. So `GetConsumerGoodsNeeded` at `0x65B505` reads a modifier built without them, and they come in at `0x65C1A1`, before the first day. *Likely, not confirmed*, for "nothing between rebuilds it": the callees of `AllotCabinetSeats` and `RecountUnitTotals` were not walked, and `CCountry_AddTimedModifier` (which rebuilds) is reachable from the history threat spread later in the loop for some countries.
+- **This agrees with section 6**: a landless country's IC is the head's `UpdateIC` figure, before the fill, and is never worked out again; "the money and officers of countries that do not exist count them over the two days" is the modifier from `0x65C1A1` on.
+
+Index: `disasm.py 0x4F06D0 0x218`, `0x4D7520 0x80`, `0x65B4D0 0x50`; `findRefs --callers 0x4F06D0`, `0x4DDD80`.
+
 ## What was not settled
 
 - ~~Where the session drains the command queue, read off the bytes.~~ Section 8.
 - What runs `Laws()` more than once (`FINDINGS-government.md` E.9).
-- Whether `CCountry_FillMinisterPosts`'s `CChangeMinisterCommand`s ("on the country's channel") also wait on the queue:
+- (Settled 2026-11-21, section 9: the engine's filler writes the cabinet itself and posts nothing; the commands are the AI's.) Whether `CCountry_FillMinisterPosts`'s `CChangeMinisterCommand`s ("on the country's channel") also wait on the queue:
   the shares and Brazil say the filled ministers are absent at set-up; the money and officers of countries that do not
   exist count them over the two days.
 - When the AI production minister first sets the shares of AI countries (before hour 0, by the save).

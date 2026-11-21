@@ -294,6 +294,44 @@ with a vassal or alliance block with ENG - the exclusion at work when left out o
 `+0x44` is set, and from 65 call sites after diplomatic actions and effects; whether that is before
 `RunCountryDailyPass`, which reads it for EffectiveNeutrality, was not checked.
 
+### B.5a When the most-threatening country is elected (2026-11-21)
+
+`confirmed` statically unless marked. Fragment `threat-flag-and-post-filling.json`. This answers B.5's "whether that is before `RunCountryDailyPass`" and its "REB holds `---`, why not checked".
+
+**The flag is `CCountry +0x44`, `in_scenario` (section D.10 of `FINDINGS-occupation.md`), and it is not a dirty flag.** `ProcessCountriesPreDailyUpdate`'s serial body (VA `0x68F04D`-`0x68F06F`) is `c = vec[i]; cmp byte [c+0x44], 0; je next; call 0x5033B0 (c in EAX); push c; call CCountry::RebuildNeighbours`. It tests the byte and writes nothing to it; no other flag is read. The byte's writers are the record's three, re-read: `mov byte [ebx+0x44], 1` in `CCountry::CCountry` (`0x4C8A9B`) and `CCountry_Reset` (`0x4D4B78`), `mov byte [esi+0x44], 0` in `CInGameIdler::Enter` (`0x65B1B9`) under the scenario's country list. The 54-store census of D.10 was not redone. In a campaign every country holds it.
+
+**`RebuildNeighbours` gates itself.** Its head (`0x4E2206`-`0x4E2235`) leaves for the epilogue `0x4E39A8` on id 0, on the tag `REB` (three byte compares), and on `+0x44` clear, all before the resets (`+0x11D8`/`+0x11DC` at `0x4E240F`/`0x4E2415`). So all 65 call sites are gated alike, and **REB is never elected for**: it keeps the constructor's `---`/0.
+
+**Writers of `+0x11DC`** (`fieldchain --field 0x11DC --writes`, five sites): `CCountry::CCountry` `0x4C9B83`, `CCountry_Reset` `0x4D2E6B`, `CCountry::LoadKey` `0x4CEC37` (the save's `highest_threat`), and `RebuildNeighbours`' reset `0x4E2415` and election `0x4E34FA`. Best starts at -1000000 (`mov dword [esp+0x38], 0xFFF0BDC0`, `0x4E2429`); `js` takes the first, `jle` keeps the earlier of equals.
+
+**The day.** `RunDailyPass`: `RunDailySupplyPass` (`0x682D7E`), `0x68A0A0`, the parallel pre-update (`0x682DDD`), then the serial loop `0x682E03`-`0x682E2A`: per country with `+0x44`, `CCountry_AfterDiplomacyChange` then `RunCountryDailyPass`. In `RunCountryDailyPass`: `RebuildStaticModifiers` (`0x4DA5E3`), neutrality clamped (`0x4DA5E8`-`0x4DA603`), then `effective_neutrality = neutrality - diplomacy[+0x11DC]->threat` (`0x4DA609`-`0x4DA639`). `0x5033B0`, not named here, stores the fixed-point zero (`0x1A87818`) into runs of the country's goods ledgers (`+0x7E4`.., `+0x874`..) - the day's ledgers zeroed before the pass.
+
+**Effective neutrality is always through the stored id**: the daily pass (above), `CCountry::ChangeNeutrality` (`0x4FC08E`-`0x4FC0C7`) and Enter (`0x65B3A3`-`0x65B3E3`) each do `mov id, [c+0x11DC]; mov st, [diplomacy+id*4]; mov t, [st+0x5C]`. No writer walks the countries.
+
+**The 65 direct callers of `0x4E21E0`** (`findRefs --callers`; attributed by `functionStart` and the nearest record, none read whole except where marked *read*):
+
+| site(s) | in |
+| --- | --- |
+| `0x68F065` | the daily pre-update (*read*) |
+| `0x65C195`, `0x65D173` | `CInGameIdler::Enter` (*read*, below) |
+| `0x4E3EB7` | `CCountry_RefreshDiplomacy` - 7 callers: `MakeVassal` x2, `CCountry_Capitulate` x4 (the record says five), `RefreshAllCountries` (12 lobby callers, the record's) |
+| `0x4A2110`, `0x4A213B` | `CMapProvince::TakeControl` (*read*: only where the controller changed; the country of the id at `[esp+0x2C]`, then the new controller) |
+| `0xA0E218`, `0xA0E23F` | `CDiplomaticActionCommand::Execute` (a reply, both countries - the record's) |
+| `0xA14770`/`93`, `0xA19A26`/`4A`, `0xA19F2F`/`52`, `0xA1D332`/`5A`, `0xA1FB03`/`2B`, `0xA21E9F`/`C2`, `0xA2C3C2`/`E6`, `0xA2F4E9`, `0xA2F94E`/`71`, `0xA368D3`/`FE`, `0xA37084`/`AF` | the `Apply` of declare war, alliance (two pairs), guarantee, influence nation, influence alliance leader, NAP, embargo (three), trade (two pairs) - by nearest record; `functionStart` fails or misattributes in this region (trap 2) |
+| `0x54C5C3`/`E7`, `0x54D91C`/`40` | `CCreateVassalCommand::Execute`, `CLiberateCountryCommand::Execute` |
+| `0xA096CD`, `0x5514FB`, `0x554368`/`8D`, `0x54996F` | `CExecuteDecisionCommand`, `CToggleMobilizationCommand`, `CPerformCoupCommand`, `CConstructConvoyCommand` `::Execute` |
+| `0x5D6E89` | slot 6 of the table RTTI names `CCreateLeaderCommand` (`0x5D6C70`; unrecorded, not read) |
+| `0x9A001D`, `0x9A08B0`, `0x9AF15A`/`7F`, `0x9B6291`/`B6`, `0x9B66F2`/`717`, `0x9B6A62`/`86`, `0x9B6DA2`/`C6`, `0x9B7234`/`59`, `0x9B7657`/`7C`, `0x9B7A77`/`9C`, `0x9B81D4`/`214`/`239` | the effects add core, remove core, release vassal, guarantee, end guarantee, grant and revoke military access, start and end NAP, leave alliance, end war |
+| `0x418E58`/`76`, `0x41C4AB`, `0x442FAB`/`C6` | `CustomGame_LeaveFaction`, a custom-game function at `0x41BE20`, `ConsoleCmd_Guarantee` |
+
+No `jmp` to it and no pointer to it in code (`findRefs --address 0x4E21E0`: 0).
+
+**Not on the list**, so stale until the next day's pre-update: anything in the threat functions (`SpreadThreat` and its callers), `ChangeRelation`, `CWar::AddAttacker`/`AddDefender`, `CFaction::AddCountry`, the `war`, `join_faction`, `create_alliance`, `threat` and `relation` effects, and the event firing path (only `CExecuteDecisionCommand::Execute` is there). This negative is "the function is not among the 65 + 7 + 12 callers"; positive control: the same list holds the daily site and `TakeControl`'s two. The callees of the absent functions were not walked - one could reach a listed function.
+
+**Entering a game.** `0x65B3E3` writes effective neutrality in the per-country set-up loop from the stored id - the lobby's election for a new game (`FINDINGS-laterstart.md` 2a), the save's for a load. The loop at `0x65C170` (new and loaded; `CInGameIdler_Enter_RunDistributions`' "nothing tests loaded_from_save here") then calls `RebuildNeighbours`, `CCountry_AfterDiplomacyChange`, `RebuildStaticModifiers` for every country. A new game's two days each run the pre-update. After `EnterGame_SetInGame` (`0x65D126`) the loop at `0x65D150`, with no branch between, calls `RebuildNeighbours` and `CCountry_AfterDiplomacyChange` for every country again.
+
+Index: `disasm.py 0x68F040 0x38`, `0x4E21E0 0x60`, `0x4E3440 0xD0`, `0x682D50 0xE0`, `0x4DA530 0x110`, `0x4FC020 0xB0`, `0x65B3A0 0x48`, `0x65C160 0x50`, `0x65D126 0x70`, `0x4A20C0 0x90`; `findRefs --callers 0x4E21E0`, `0x4E3EB0`, `0x683E80`.
+
 ### B.6 The head of the daily pass, the month, `is_threatend`
 
 `0x4DD8D0` is `CCountry::EnsureCapital`: it moves a lost capital to the owned province with the

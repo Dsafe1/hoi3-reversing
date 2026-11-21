@@ -1,0 +1,101 @@
+{
+ "agent": "threat flag and post filling, 2026-11-21",
+ "question": "(1) Which flag gates the daily election of a country's most-threatening country, who writes it, and when the election runs or is left stale; whether effective neutrality uses the stored country. (2) Whether CCountry_FillMinisterPosts writes the cabinet or posts commands, and where it sits in a new game's entry.",
+ "source": "reversing/findings/FINDINGS-diplostate.md",
+ "addresses": [
+  {
+   "rva": "0xE2231",
+   "kind": "instruction",
+   "name": "RebuildNeighbours_GateInScenario",
+   "signature": null,
+   "no_signature": "an instruction inside a function, not a function",
+   "comment": "`cmp byte ptr [ebx+0x44], 0; je 0x4E39A8` - **CCountry::RebuildNeighbours tests in_scenario (+0x44) itself**, third of three exits at its head, all before anything is cleared: country id (+0xCA8) 0 (0x4E2206), the tag REB (0x4E2212-0x4E222B), this byte clear. So every one of its 65 call sites is gated, not only the daily ProcessCountriesPreDailyUpdate, and **REB's lists and its HighestThreat (+0x11D8/+0x11DC) are never rebuilt** - they keep the constructor's `---`/0, which is why every save has REB at `---`. The byte is tested and never written here: it is not a dirty flag. See reversing/findings/FINDINGS-diplostate.md, section B.5a.",
+   "confidence": "confirmed",
+   "evidence": "Decoded from the entry 0x4E21E0: `cmp [ebx+0xca8], esi(0); je 0x4e39a8`, the three byte compares with 0x52 0x45 0x42 on +0xCA4..+0xCA6 ending `je 0x4e39a8`, then `cmp byte ptr [ebx+0x44], 0; je 0x4e39a8`; 0x4E39A8 is the epilogue (`ret 4` at 0x4E39B9). The reset of +0x11D8/+0x11DC is at 0x4E240F/0x4E2415, after all three. Wrong if a branch into the body past 0x4E223B exists from outside the function; none was looked for beyond the 65 direct callers all calling the entry.",
+   "source": "reversing/findings/FINDINGS-diplostate.md"
+  },
+  {
+   "rva": "0xE34F0",
+   "kind": "instruction",
+   "name": "RebuildNeighbours_ElectHighestThreat",
+   "signature": null,
+   "no_signature": "an instruction inside a function, not a function",
+   "comment": "`mov [ebx+0x11D8], tag; mov [ebx+0x11DC], id; best = threat` - **the one place a most-threatening country is chosen**. Reached, in the database loop, for an other country that is not this one, not id 0, not REB, owns a province, and whose pair status has no alliance (+0x14), no dependency (+0x18) and is not in this country's faction where that faction answers slot 7; taken when `best < 0` (`js`) or `threat (+0x5C) > best` (`jle` skips), best starting at -1000000 (0x4E2429). The other writers of +0x11DC are the reset in this function (0x4E2415), CCountry::CCountry (0x4C9B83), CCountry_Reset (0x4D2E6B) and CCountry::LoadKey (0x4CEC37, the save's `highest_threat`); nothing else. See reversing/findings/FINDINGS-diplostate.md, sections B.5 and B.5a.",
+   "confidence": "confirmed",
+   "evidence": "0x4E34A3-0x4E3504 read on the listing; `mov dword ptr [esp+0x38], 0xfff0bdc0` at 0x4E2429 is the start of best. Writers: `fieldchain.py --field 0x11DC --writes` gives five sites in four functions (0x4C8A40, 0x4CCDA0, 0x4D2B60, 0x4E21E0 twice). Wrong if a store reaches +0x11DC through another displacement (a base already offset, or a memcpy over the object), which that scan cannot see.",
+   "source": "reversing/findings/FINDINGS-diplostate.md"
+  },
+  {
+   "rva": "0x28F059",
+   "kind": "instruction",
+   "name": "PreDailyUpdate_GateInScenario",
+   "signature": null,
+   "no_signature": "an instruction inside a function, not a function",
+   "comment": "`cmp byte ptr [eax+0x44], 0; je` in ProcessCountriesPreDailyUpdate's serial body - **the flag that gates the daily rebuild of a country's neighbour lists and most-threatening country is in_scenario (+0x44)**, set on every country in a campaign and cleared only for a scenario's absent countries. The test does not clear it and there is no second, global flag in the body: `for i in range: c = vec[i]; if c->in_scenario: 0x5033B0(c in EAX); CCountry::RebuildNeighbours(c)`. So in a campaign every country but REB (which RebuildNeighbours itself refuses) has its HighestThreat elected afresh every day, in RunDailyPass before the serial loop of CCountry_AfterDiplomacyChange and RunCountryDailyPass (0x682E03), and on both of a new game's entry days. See reversing/findings/FINDINGS-diplostate.md, section B.5a.",
+   "confidence": "confirmed",
+   "evidence": "0x68F04D-0x68F06F on the listing: `mov eax,[edx+edi*4]; cmp byte ptr [eax+0x44],0; je 0x68f06a; call 0x5033b0; push eax; call 0x4e21e0; inc edi`. RunDailyPass 0x682DDD `call 0x68e350` precedes the loop at 0x682E03 (`cmp byte ptr [eax+0x44],0`, `call 0x4e39c0`, `call 0x4da530`). Wrong if TBB's parallel_for could return before its tasks end, which the record (FINDINGS-alignment.md section 3) reads as not so.",
+   "source": "reversing/findings/FINDINGS-diplostate.md"
+  },
+  {
+   "rva": "0x25C195",
+   "kind": "instruction",
+   "name": "Enter_RebuildNeighboursBeforeDays",
+   "signature": null,
+   "no_signature": "an instruction inside a function, not a function",
+   "comment": "`call CCountry::RebuildNeighbours` in CInGameIdler::Enter's per-country loop at 0x65C170, followed by CCountry_AfterDiplomacyChange (0x65C19B) and CCountry::RebuildStaticModifiers (0x65C1A1). New game and loaded game alike (nothing tests loaded_from_save in the loop), after the per-country set-up loop (0x65B15B-0x65B7EA) has ended for every country and before the new game's two days (0x65CB2E, 0x65CC64). **The first election of the most-threatening country after the lobby's**, and - for a new game - the first direct call of RebuildStaticModifiers after SetUpCountryForNewGame's CCountry_FillMinisterPosts wrote the empty cabinet posts (0x4D7538), so where the filled ministers first reach the country's modifier. The effective neutrality Enter writes at 0x65B3E3 is before this, on the stored id. See reversing/findings/FINDINGS-diplostate.md, section B.5a; reversing/findings/FINDINGS-startshares.md, section 9.",
+   "confidence": "confirmed",
+   "evidence": "0x65C170-0x65C1A6 on the listing: `mov esi,[ecx]; push esi; call 0x4e21e0; push esi; call 0x4e39c0; push esi; call 0x4ddd80`. `findRefs --callers 0x4DDD80` gives 23 calls, two in Enter: 0x65B2AC (the set-up loop, before SetUpCountryForNewGame at 0x65B4F2) and this. Wrong about 'first' if a callee between 0x65B4F7 and 0x65C1A1 reaches RebuildStaticModifiers indirectly (CCountry_AddTimedModifier does, by the record) for the same country - not excluded.",
+   "source": "reversing/findings/FINDINGS-diplostate.md"
+  },
+  {
+   "rva": "0x25D173",
+   "kind": "instruction",
+   "name": "Enter_RebuildNeighboursAfterInGame",
+   "signature": null,
+   "no_signature": "an instruction inside a function, not a function",
+   "comment": "`call CCountry::RebuildNeighbours` then CCountry_AfterDiplomacyChange (0x65D179), for every country of the list, in the loop that follows EnterGame_SetInGame (0x65D126) with no branch between - so in every entry, new or loaded, after a new game's two days. With in_game now 1, AfterDiplomacyChange's in-game arms run here for the first time. See reversing/findings/FINDINGS-diplostate.md, section B.5a.",
+   "confidence": "confirmed",
+   "evidence": "0x65D126-0x65D17E on the listing: the store to +0xDA4, a call through 0xD2B440, then the loop head `mov eax,[esp+0x70]` / range checks / `mov edi,[eax]; push edi; call 0x4e21e0; push edi; call 0x4e39c0`. Wrong if the range checks' failure arm (0x65D284) is taken for the whole list.",
+   "source": "reversing/findings/FINDINGS-diplostate.md"
+  },
+  {
+   "rva": "0xF08B0",
+   "kind": "instruction",
+   "name": "FillMinisterPosts_WriteCabinetSlot",
+   "signature": null,
+   "no_signature": "an instruction inside a function, not a function",
+   "comment": "`mov [ecx+edx*4], eax` with ecx = country->ministers (+0x618), edx = post->index (+0x4C), eax = the minister chosen - **CCountry_FillMinisterPosts writes the cabinet slot itself; it constructs and posts no command.** The whole function (0x4F06D0-0x4F08E1) calls only the holder's slot 8, operator new / the government-positions database's constructor (0x45BD30) / its destructor and free on the lazy singleton path; there is no call of CChangeMinisterCommand's constructor (0x54E230) and no session post. So on every one of its nine callers the appointment is in the cabinet when the call returns - at a new game, inside SetUpCountryForNewGame (0x4D7538), before Enter_SetNewGameShares (0x65B505) and before the first entry day. What waits is its **effect**: nothing between the write and the shares rebuilds the country's modifier (SetUpCountryForNewGame calls only CCountry_AllotCabinetSeats after it and returns; then RecountUnitTotals), so GetConsumerGoodsNeeded at 0x65B505 still sees the modifier built without the filled men, and they come in at Enter_RebuildNeighboursBeforeDays' RebuildStaticModifiers (0x65C1A1). The filler that posts CChangeMinisterCommand is the AI's, CAIPoliticsMinister_FillVacantPosts, which no entry runs. See reversing/findings/FINDINGS-startshares.md, section 9.",
+   "confidence": "confirmed",
+   "evidence": "0x4F06D0-0x4F08E1 read whole on the listing; calls: `call eax` (slot +0x20 of the holder) 0x4F0725, 0xB9602F, 0x45BD30, 0x9C55F0, 0xB95F9B - nothing else. The store at 0x4F08B0 follows `mov edx,[esi+0x4c]; mov ecx,ebx; mov ecx,[ecx+0x618]`. `findRefs --callers 0x54E230` (the record's four callers: Clone, the politics screen, CAIPoliticsMinister_FillVacantPosts, the Lua constructor) has none here. 0x4D7538-0x4D757A on the listing: `call 0x4f06d0; push esi; call 0x4f72f0`, the ruling-ideology fallback, epilogue, `ret 4`. Wrong if CCountry_AllotCabinetSeats (0x4F72F0) or RecountUnitTotals (0x5004F0) rebuilds the modifier through a callee: neither is among RebuildStaticModifiers' 23 direct callers' functions by address, but their callees were not walked.",
+   "source": "reversing/findings/FINDINGS-startshares.md"
+  }
+ ],
+ "struct_fields": [
+  {
+   "struct": "CCountry",
+   "offset": "0x44",
+   "name": "in_scenario",
+   "type": "bool",
+   "comment": "**Whether the country takes part in the session.** Set to 1 by CCountry::CCountry (0x4C8A9B) and by CCountry_Reset (0x4D4B78); cleared only by CInGameIdler::Enter (0x65B1B9), for each country whose id is not on the list at the scenario's +0x88 when a scenario is set (CCurrentGameState +0xD0C). So in a campaign every country holds it, REB among them. Read by the loops that skip a country without it: RunDailyPass's country pass (0x682D65), RunHourlyPass's RunCountryHourlyPass (0x682833), ProcessCountryFunctor's CCountry::RecountUnitTotals and with it the officer ratio (0x68EDC1), RunIntelRefresh, RebuildNeighbours's caller and 0x68F059, 0x683EA9. See reversing/findings/FINDINGS-occupation.md, section D.10. **Also tested inside CCountry::RebuildNeighbours itself** (0x4E2231, with id 0 and REB, before anything is cleared) and inside CCountry_AfterDiplomacyChange, so the daily pre-update's test at 0x68F059 is one of two on that path. It is the only flag on the daily rebuild of the most-threatening country: tested, never written there, and no global 'diplomacy dirty' flag exists beside it (2026-11-21; reversing/findings/FINDINGS-diplostate.md, section B.5a).",
+   "source": "reversing/findings/FINDINGS-occupation.md",
+   "revises": "comment only: adds that RebuildNeighbours and AfterDiplomacyChange test the byte themselves and that it is the only flag on the daily most-threatening election; name and type unchanged",
+   "evidence": "`cmp byte ptr [ebx+0x44], 0; je 0x4e39a8` at 0x4E2231; `cmp byte ptr [eax+0x44], 0` at 0x68F059 and 0x682E08. The writer census is the record's (FINDINGS-occupation.md D.10: 54 byte stores to [reg+0x44], three on CCountry); the three were re-read (0x4C8A9B, 0x4D4B78 `mov byte [ebx+0x44],1`; 0x65B1B9 `mov byte [esi+0x44],0` under the scenario list walk) and the census not redone."
+  },
+  {
+   "struct": "CCountry",
+   "offset": "0x11D8",
+   "name": "HighestThreat",
+   "type": "CCountryTag",
+   "comment": "The tag of the country this one feels the most threat from - letters here, id at +0x11DC. **Elected by CCountry::RebuildNeighbours** (0xE21E0): set to '---'/0 at 0x4E240F, then over the country database in order, for each other country that is not id 0, not REB, owns a province, and whose pair status has no alliance (+0x14) and no dependency (+0x18) and is not in our faction (when ours answers slot 7): `if best < 0 or threat (+0x5C) > best: take it` with best starting at -1000.000 (0x4E34E5-0x4E3500). So **the first eligible country in database order is taken even at threat 0, and of equals the first stays** - which is why on 1 January 1936, with no threat anywhere, 99 countries hold GER and Germany holds ENG. A guarantee does not exclude. Rebuilt each day by ProcessCountriesPreDailyUpdate (for the countries whose byte +0x44 is set) and after every diplomatic action and most diplomatic effects - 65 call sites. `CCountry::GetHighestThreat` (rva 0x1074F0) hands it to Lua as `CCountryTag const&`; EffectiveNeutrality is Neutrality less the threat from +0x11DC. **When it is elected** (read 2026-11-21, reversing/findings/FINDINGS-diplostate.md B.5a): the flag is in_scenario (+0x44), which every campaign country holds, so daily for every country but REB - RebuildNeighbours leaves at once for id 0, REB and a clear +0x44, before the reset, so REB keeps `---`/0. In between, at once only on the call sites: a diplomatic action's reply, a declaration of war by action, a change of province controller (both countries), vassal, liberation, capitulation, mobilisation, a taken decision, the pact effects - and never on a change of threat or relation, CWar::AddAttacker / AddDefender, CFaction::AddCountry or an event's `war` / `join_faction` / `threat` / `relation`, which wait for the next day. Other writers: the constructor and CCountry_Reset (`---`/0) and CCountry::LoadKey (the save's `highest_threat`, kept until Enter's loop at 0x65C195). Every reader of the threat goes through the stored id and reads the pair's threat (+0x5C) at that moment.",
+   "source": "reversing/findings/FINDINGS-diplostate.md",
+   "revises": "comment only: adds exactly when the election runs, why REB holds `---`, and the full writer list; name and type unchanged",
+   "evidence": "The 65 direct callers of 0x4E21E0 (`findRefs --callers`), each attributed by functionStart and the nearest record; seven of CCountry_RefreshDiplomacy; twelve of RefreshAllCountries (the record's). The negatives are the absence of a function from that list - positive control: the same list holds the known daily site 0x68F065 and TakeControl's two. `fieldchain --field 0x11DC --writes`: five sites. Wrong if a named non-caller reaches RebuildNeighbours through a callee that is on the list (CDeclareWarAction::Apply is, so a war declared by the action is covered; CWar::AddAttacker's own callees were not walked)."
+  }
+ ],
+ "structs": [],
+ "vftable_slots": {},
+ "slots_noted": "no virtual is touched: every address entry is an instruction label",
+ "frontier": [
+  "0x1033B0"
+ ]
+}
