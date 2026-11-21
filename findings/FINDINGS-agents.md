@@ -801,6 +801,38 @@ The constructor and a reset give ground 2 and air and naval 1; slot 76's adoptio
 0.14); Italy's *Cdo. Sup. Africa* at 4 (r = 16.581/0.270 = 61); air and naval 2 on all 106. The same on `_01_07_14` and
 `_01_08_07`; by `_04_20_03` Italy's Africa plan is back to 1.
 
+### D.2a What g weighs (read 2026-11-21)
+
+`g` is the second ratio of `CEU3AI::UpdateUnitStances` (`0x4912D0`); each of its two sums is built of `CCountry +0xCC`,
+`army_combat_value`.
+
+**The figure.** `CCountry::RecountUnitTotals` (`0x1004F0`) zeroes `+0xCC` and adds `GetSubUnitDefinitionCombatValue`
+(`0x1A8690`) of each brigade's, ship's and wing's own definition (`CSubUnit +0x58`, its country's technology applied), in
+three passes (`0x1005A3`, `0x1006CD`, `0x10078A`): its own units (`+0xBAC`) with no expeditionary owner; the units it has
+lent to members of its faction, found in their lists by `CUnit +0x290` equal to its own id; and its finished units
+waiting to be placed (`+0x688`, kind 0x4B4). Strength and organisation do not scale it; reserves count whole, mobilised or
+not; a unit lent *to* the country is not counted, its first pass skipping it. It is made every hour from
+`ProcessCountryFunctor` for every country taking part in the session (`+0x44`), on a worker thread, and by five other
+callers; no save carries it.
+
+**The enemies.** Loop 1 (`0x891350`-`0x891618`) builds a list at `[esp+0x60]` over **all** the country's agents: for each
+agent whose frontier is at war (`+0x364`), every enemy of a hot front of its root theatre, once, keyed by id. The append
+(`0x8914AC`-`0x8914EF`) comes **before** the self test (`0x8914FE`) and the war or REB test, so an enemy of a hot front the
+country is not at war with is on it too; and the list is not per agent, so `g` is one figure for the whole country.
+enemySum = the sum of (float)(`+0xCC`) / 1000 over it (`0x8918C3`), each term rounded to single precision before it is added.
+
+**The friends.** For each listed enemy, its `ControllerNeighbours` (`+0xFE8`), rebuilt daily by
+`CCountry::RebuildNeighbours` - the controllers of land owned by somebody else that touches land the enemy controls. A
+neighbour N counts where `CCountry::IsFriend(N, &ai->tag, true)` holds (`0x891943`), once - a vector of ids emptied per
+agent (`0x89186E`) and searched at `0x891960`. friendSum = the sum of (float)(`+0xCC`) / 1000 over them (`0x891994`).
+IsFriend holds for the asker itself, so **the country is in friendSum only where it controls land touching land an enemy
+owns**; its faction, puppets, master, allies, co-belligerents and those it has military access from count only as such
+neighbours too.
+
+**The ratio.** `g` = friendSum / enemySum, or 10.0 where enemySum is nought or less (`0x891ABD`-`0x891ADB`). A stance of 3
+or 4 with `g` under 0.9 drops by one, the result held to 0..4. The constants are floats widened to doubles:
+0.99000000953, 1.98000001907 and 0.89999997616. `confirmed`.
+
 ### D.3 `active` - `CActivateUnitPlanCommand` (`0x1E5350`, `Execute` `0x1E5400`) and `CSetPlanAttributesCommand` (`0x1E7710`, `0x1E77D0`)
 
 `active` is `CUnitPlan +0x8`, written by `CUnitPlan::SetActive`. **Set to 1** by every `CSetPlanAttributesCommand`,
@@ -933,6 +965,15 @@ which the theatre layer calls for every theatre whenever it runs - after `BuildT
 the old (VA `0x8ABC38`) and in `RefreshTheatreProvinces` (VA `0x8ABFAE`) - so every refresh of the theatres draws its
 agent's area again in the next AI hour. `SetUnit` (slot 63), slot 76's adoption and `CTogglePlanObjectiveCommand::Execute`
 call it too.
+
+### E.1a Slot 76 is reached through two commands as well (read 2026-11-21)
+
+E.1's "slot 76 is dispatched only for the human's delegated AI" misses two callers, `CTogglePlanObjectiveCommand::Execute`
+and `CSetPlanAxisCommand::Execute`, each calling slot 76 on the command unit's topmost agent where that agent is the unit's
+own and a `CAIUnit` - commands, and `UpdatePlanAxis` posts the axis one for AI theatre agents. It is harmless there:
+`BuildPlan`'s level-0 branch passes over any theatre whose id pair an agent holds with no unit or a level-0 one, and does
+not leave itself out (`0x8DACB0`-`0x8DACED`), so with nothing adopted it answers false (`0x8DAD89`) after
+`CEU3AI_RemoveAgentsUnderUnit`, and an AI theatre agent's plan is not made again by its own axis. `confirmed`.
 
 ### E.2 `SetArea` (`0x4BA5A0`), in order
 

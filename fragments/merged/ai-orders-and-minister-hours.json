@@ -1,0 +1,162 @@
+{
+ "agent": "reader D, static reading of the AI's orders, ministers, leader automation and expeditions",
+ "question": "1. Does the AI ever give an air unit air_convoy_raid (0x592)? 2. Does the AI ever turn a country's auto_assign_leaders off or on, and where is it read and written? 3. Where in the AI's pass does each minister's hour fall, and on which number of the country does it rest? 4. Does the AI ever offer an expeditionary force to a played country, and what does it do with a landless country's units abroad?",
+ "source": "reversing/findings/FINDINGS-ai.md",
+ "addresses": [
+  {
+   "rva": "0x49AD00",
+   "kind": "function",
+   "name": "CEU3AI::CreateUnitOrder",
+   "signature": "void __stdcall CEU3AI::CreateUnitOrder(CEU3AI* ai, SaveToken orderType, CUnit* unit, int provinceId, void* provinceIds, int* from, int* to, void* x)",
+   "no_signature": null,
+   "comment": "The real order factory behind 0x89ABD0. When orderType is 0x3A5 (`invasion`) it first walks ai->+0x40 (the unit agents) setting each agent's +0x86 = 1, then refuses outright when unit->+0x158 (falling back) is non-zero, and otherwise allocates a 0xA0-byte **CSetOrderCommand** (its constructor 0x1E1E70, vftable 0x11C901C by RTTI), copies the province list into it (+0x84..+0x8C) and posts it - so the AI's order is asked nothing of the click's tests, only CSetOrderCommand::IsValid (FINDINGS-liveread.md, section 122). **Its tail writes the unit's pending destination**: `unit->+0x2CC = provinceId` at 0x49AEA2, **skipped for 0x4E5 `support_attack`** (`cmp [ebp+0C],0x4E5; je` at 0x49AE93). So every AI order binds its unit at once for CUnit_GetPendingDestinationProvince, but a support attack binds nothing until its command runs: within the same pass of CAIUnit_ManageLandUnits a unit just told to support one attack is still free for a later target (FINDINGS-liveread.md, section 124). CAIInvasion stage 2 calls it directly at 0x8A0977 with the eight arguments, passing the now/sunrise pair as `from`/`to`. **Every order the AI gives, and the ones it never gives** (read 2026-11-21, FINDINGS-navalmissions.md section 9.1a). This function is the AI's only maker of a CSetOrderCommand: the constructor 0x1E1E70 has eight callers, this one at 0x49AD7C and seven in the orders windows (CLandOrdersView::OnAccept and ClearUnitOrder, CNavalOrdersView::OnAccept, CAirOrdersView::OnAccept, two unnamed functions beside it at 0x3436C0 and 0x347410, and CCurrentOrdersEntry::OnCancelOrder); CreateOrder (0x183AA0) has 21 callers and none in the AI's code; CAirConvoyRaid's constructor (0x199870) has one, CreateOrder; no Lua class makes an order. The token it is given, over its 13 direct callers and IssueUnitOrder's 21 and every path into each of them (several share a call): none 0x18D, support_attack 0x4E5, strategic_redeployment 0x5A4, rebase 0x6DE, patrol 0x42E, intercept 0x6E6, convoy_raid 0x6E9, transport 0x3A8, invasion 0x3A5, strategic_bomb 0x6F9 or nuke_mission 0x579 (chosen at 0x4CFF98), logistical_strike 0x6FD, ground_attack 0x6FB, air_intercept 0x718, carrier_protection 0x56C, paradrop_mission 0x570, naval_strike 0x700 or port_strike 0x701 (written to a local at 0x4D025D and 0x4D030C), rebase_air 0x574, join_fleet 0x6E5 and join_air 0x717. **Never given by the AI**: move_order 0x255, reserves 0x398, sortie 0x6E7, convoy_escort 0x6E8, **air_convoy_raid 0x592**, runway_cratering 0x6FE, installation_strike 0x6FF, interdiction 0x6FC, rebase_to_carrier 0x573, transport_supplies_mission 0x57A, air_reserve 0x716 and air_superiority 0x6FA. A census of every 32-bit immediate of the 33 order tokens over the AI's code (rva 0x487000-0x4D8000) agrees, and finds no 0x592: the dword's 17 occurrences in the image are CAirConvoyRaid::GetTypeId, MissionIndexToOrderToken's table (whose one caller is InitMissionEfficiencyModifiers), CCombatant::CollectBombTargets twice, CBomberCombatant::FireUnit, CCombat::Tick, CAirOrdersView::BuildOrders, the save-token registration of `air_convoy_raid` (0x90441D), the token table in .rdata, and eight rel32 displacements of jumps and calls.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-liveread.md",
+   "revises": "Adds the census of the order tokens the AI passes it, and the negative for air_convoy_raid (0x592) with its control; the existing text is kept word for word.",
+   "evidence": "findRefs.py --callers 0x89AD00 (13) and 0x89ABD0 (21); each site decoded from its function's entry with the push of the token read off, and the three tokens passed in a register traced back (eax 0x6F9/0x579 at 0x8CFF98; eax from [ebp-0x1C], written 0x700 at 0x8D025D and 0x701 at 0x8D030C; esi 0x3A8/0x3A5 at 0x8D4705/0x8D4C4E/0x8D4D04). A byte search of every dword equal to each of the 33 tokens over VA 0x887000-0x8D8000, each hit re-decoded as the instruction holding it, found every site the call reading found and three more pushes that jump into shared calls (0x8CD29A rebase_air -> 0x8CD3D3, 0x8CD5F9 paradrop -> 0x8CD7C9, 0x8CDFB0 carrier_protection -> 0x8CDFD6, 0x8D3CCF intercept -> 0x8D3D1C). Positive control: the same census finds convoy_raid 0x6E9 pushed at 0x8D2C9F, its known AI site. Callers of the CSetOrderCommand constructor 0x5E1E70 (8) and of CreateOrder 0x583AA0 (21) named one by one; luabind.json lists no order or CSetOrderCommand class. Shown wrong by any construction of a CSetOrderCommand or COrder outside these, or by a token computed rather than written as an immediate in the AI's code."
+  },
+  {
+   "rva": "0x1D80F0",
+   "kind": "function",
+   "name": "CToggleAutoAssignLeadersCommand::CToggleAutoAssignLeadersCommand_default",
+   "signature": "CToggleAutoAssignLeadersCommand* __stdcall CToggleAutoAssignLeadersCommand::CToggleAutoAssignLeadersCommand_default(CToggleAutoAssignLeadersCommand* this)",
+   "no_signature": null,
+   "comment": "The prototype constructor RegisterCommandTypes uses (its one caller, 0x486D44): the CCommand base (type 0x18D, vftable 0x11B4F74), the command type 0x5A5 (`auto_assign_leaders`) at +0x2C and +0x30, then vftable 0x11C89DC and the country `---`/0 at +0x3C/+0x40. The object on the stack, `ret 4`. See reversing/findings/FINDINGS-leaderassign.md, section 8.1a.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-leaderwindow.md",
+   "evidence": "Read on the listing 0x5D80F0-0x5D8187: `mov dword [esi], 0x15C89DC` at 0x5D8170 (RTTI vftable of CToggleAutoAssignLeadersCommand), `mov [ebp-0x14], 0x2D2D2D` stored to +0x3C, +0x40 = 0, `ret 4`. findRefs.py --callers 0x5D80F0 gives 0x886D44 only, inside RegisterCommandTypes' extent 0x885050-0x887F37."
+  },
+  {
+   "rva": "0x1D8190",
+   "kind": "function",
+   "name": "CToggleAutoAssignLeadersCommand::CToggleAutoAssignLeadersCommand",
+   "signature": "CToggleAutoAssignLeadersCommand* __stdcall CToggleAutoAssignLeadersCommand::CToggleAutoAssignLeadersCommand(CToggleAutoAssignLeadersCommand* this, CCountryTag tag)",
+   "no_signature": null,
+   "comment": "The command for one country: as the prototype, with the tag's letters at +0x3C and its id at +0x40 - the id CToggleAutoAssignLeadersCommand::Execute reads. `ret 0xC`. **Its one caller is CLeaderAssignmentPanel::OnAutoAssign (0x368890)**, so the only maker of the command in play is the leader window's checkbox, for the player's own country; the AI never posts it. See reversing/findings/FINDINGS-leaderassign.md, section 8.1a.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-leaderwindow.md",
+   "evidence": "Read 0x5D8190-0x5D8220: [ebp+0xC] -> +0x3C, [ebp+0x10] -> +0x40, vftable 0x15C89DC at 0x5D8209, `ret 0xC` (this plus the 8-byte tag by value, as CChangeMinisterCommand's constructor takes it). findRefs.py --callers 0x5D8190: 0x768890 only. The vftable 0x15C89DC is written at three places in the image (findimm over the dword): 0x5D8170, 0x5D8209, 0x5D82C1 - the prototype, this and the Clone - so no inlined construction exists."
+  },
+  {
+   "rva": "0x1D8270",
+   "kind": "function",
+   "name": "CToggleAutoAssignLeadersCommand::GetTypeId",
+   "signature": "int __thiscall CToggleAutoAssignLeadersCommand::GetTypeId(CToggleAutoAssignLeadersCommand* this)",
+   "no_signature": null,
+   "comment": "Slot 7: `mov eax, 0x5A5; ret` - the save token `auto_assign_leaders`, which is both the country's save key and this command's type.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-leaderwindow.md",
+   "evidence": "disasm 0x5D8270: `mov eax, 0x5a5; ret` then int3. The RTTI export lists slot 7 of the table 0x15C89DC at 0x5D8270 among the class's own; vtable.py places CChangeMinisterCommand::GetTypeId at slot 7 likewise."
+  },
+  {
+   "rva": "0x1D8280",
+   "kind": "function",
+   "name": "CToggleAutoAssignLeadersCommand::Clone",
+   "signature": "CCommand* __thiscall CToggleAutoAssignLeadersCommand::Clone(CToggleAutoAssignLeadersCommand* this, Hoi3CString arg)",
+   "no_signature": null,
+   "comment": "Slot 13, `ret 0x1C`: `new 0x44` and the copy - the CCommand base constructor, vftable 0x11C89DC, +0x3C and +0x40 copied from this command.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-leaderwindow.md",
+   "evidence": "vtable.py --holding 0x5D8280: CToggleAutoAssignLeadersCommand slot 13 only. Read 0x5D8280-0x5D82FA: `push 0x44; call 0xB9602F`, `mov [esi], 0x15C89DC`, +0x3C/+0x40 from edi (= ecx), `ret 0x1C` - the shape of CChangeMinisterCommand::Clone, slot 13, `ret 0x1C`."
+  },
+  {
+   "rva": "0xDB70C",
+   "kind": "instruction",
+   "name": "RunCountryDailyPass_ForceUnplayedAutomation",
+   "signature": null,
+   "no_signature": null,
+   "comment": "**Every day, a country no person plays has all four of its automation bytes switched on.** In RunCountryDailyPass, straight after REB's dissent is zeroed and with no other gate: `played_countries_array (gamestate +0xBCC)[country->id (+0xCA8)] == 0` -> `mov word [ebx+0x749], 0x101` (auto_supply_convoy, auto_resource_convoy), `mov byte [ebx+0x748], 1` (auto_maintain_convoy), `mov byte [ebx+0x74B], 1` (auto_assign_leaders), 0x4DB727-0x4DB737. This is the only store of a constant to +0x74B in the image, and the only writer of it besides the save loader and CToggleAutoAssignLeadersCommand::Execute. So the AI never turns any of the four off: a save's `no` on an unplayed country lasts to its first midnight, and a country handed back to the AI is on again the next day. The played country's bytes are left as they are. See reversing/findings/FINDINGS-leaderassign.md, section 8.1a.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-leaderassign.md",
+   "evidence": "Decoded aligned from RunCountryDailyPass's entry 0x4DA530 through 0x4DB730; the block 0x4DB69B-0x4DB708 is the inlined current-game-state getter (global 0x1A89790, `new 0xDA8`, vftable 0x15CF674), so esi is the game state and +0xBCC its played_countries_array; the `jne 0x4DB73E` at 0x4DB725 is the only branch round the stores, and 0x4DB676-0x4DB691 before it is the REB test. A byte search for the dword 0x74B over the whole image gives 21 hits, every one decoded: the CCountry ones are this store, the loader's `add ebx, 0x74B` (0x4CE0AE), the saver (0x4D12B6), the toggle (0x5D8251/0x5D825B) and eight compares; the rest are CProvince's save token 0x74B, the token registration at 0xD08FE9 and jump displacements. The install's executable is byte-identical to the unpatched 2013 copy (cmp -l, 0 differences, 2026-11-21), so this is the shipped code. Shown wrong by a write through a pointer to the byte that no displacement search can see."
+  },
+  {
+   "rva": "0x4896C8",
+   "kind": "instruction",
+   "name": "ProcessAI_TickMinisters",
+   "signature": null,
+   "no_signature": null,
+   "comment": "**ProcessAI's minister loop**: `mov edi, [ai+0x74]`, the CEU3AI's list of ministers, walked through node +8, and for each enabled one (+0x3C) its slot 9, CAIAgent::Update - which counts +0x30 down and at nought calls slot 10, the minister's DoWork; then, at 0x4896EC, the foreign minister (+0x60, where there is one) answers its offers (CAIForeignMinister::AnswerPendingOffers) every pass. **The list's order is the creation order**: CEU3AI::CreateMinisters appends each at the tail (+0x78; +0x74 is written only when the list was empty) in the order foreign (+0x60), production (+0x64), espionage (+0x68), tech (+0x6C), politics (+0x70), and CEU3AI::ApplyPlayerDelegation appends a re-created one at the tail again. **Where the loop sits**: after the landless return (0x489602 - a country owning no province and not in exile runs CEU3AI_SendLandlessUnitsOnExpedition and no minister at all) and before every unit agent (ProcessAI_UpdateUnitAgents, 0x48986D) and the unit blocks, so a country's minister of the hour has worked before any of its units does in the same pass. Each DoWork works only in its hour of the day, (CAIAgent +0x38 + K) % 24 == (tick - 43800000) % 24 with K = espionage 1, tech 3, production 5, foreign 13, politics 17; +0x38 is the country's database index (CCountry +0xCA8 - `---` 0, then common/countries.txt's order from 1), which CGameState::StartAI hands to CEU3AI::CEU3AI (+0x24) and every CAIAgent::CAIAgent takes from there. The five offsets differ, so no two ministers of a country work in one hour. See reversing/findings/FINDINGS-ai.md, section 'The schedule', 1a.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-ai.md",
+   "evidence": "Read ProcessAI 0x8894E0-0x889710 on the listing: the landless test at 0x8895E4 (CCountry +0xCF8 owned_province_count <= 0) and +0x95 at 0x8895F8, the call 0x899A10 and `ret 4` at 0x889618; the loop 0x8896C8-0x8896EA (`cmp byte [ecx+0x3C], 0`, `call [edx+0x24]`, `mov edi, [edi+8]`); `push [ecx+0x60]; call 0x89E010` at 0x8896F7. CreateMinisters' five appends read at 0x8889A6, 0x888A9F, 0x888B98, 0x888C94, 0x888E46: each writes the new node to +0x78, bumps +0x7C and links it after the old tail, writing +0x74 only when the count was 0. The politics hour re-read at 0x8A1A5F-0x8A1A9B (`add eax, 0x11`, `sub eax, 0x29C55C0`, two idiv 24). The id's meaning rests on CGameState::StartAI's and CCurrentGameState_GetCountries' records."
+  },
+  {
+   "rva": "0x4B3886",
+   "kind": "instruction",
+   "name": "ManageExpeditions_LendPlayedAreaGate",
+   "signature": null,
+   "no_signature": null,
+   "comment": "In CAIUnit::ManageExpeditions' lend arm, the one test of a person: `played_countries_array (gamestate +0xBCC)` at the id of COwnerArea::GetController(the unit's province's area) - where it is set, the lend goes on only when CEU3AI_HasPriorityProvinceInArea(ai, area) answers true (0x4B38AE); the unit is then taken off the agent's six land vectors and CSendExpeditionCommand(unit, the controller of the unit's own province, +0x334/+0x338) is posted at 0x4B3973. **So the AI does hand a unit to a played country** - with no offer, no dialog and no message, the command moving it at once - where that country holds the ground the unit stands on, is not its enemy, shares its faction pointer, and controls an area holding one of the AI's priority provinces. What it never does is offer one (CSendExpeditionaryForceAction is made by no AI code). See reversing/findings/FINDINGS-expedition.md, section 3.1a.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-expedition.md",
+   "evidence": "disasm 0x8B36DA-0x8B3978 read whole: the own-control tests 0x8B36EE/0x8B3700, IsEnemyTag/IsEnemy 0x8B3733/0x8B375B, the faction pointers 0x8B379B, children 0x8B37AB, oob_level 0x8B37B8, AreaMayWidenFrontSearch 0x8B37DB, then the game state, `call 0x47E9D0` (COwnerArea::GetController), `cmp [edx+eax*4], edi` at 0x8B3894 with edx = [esi+0xBCC], `je` past the priority test, `call 0x897A40` and `je` to the skip. The posted target is pushed from [ecx+0x334]/[ecx+0x338] of the unit's province at 0x8B396F. The installed executable equals the unpatched copy, so the two BiceLib patch sites in this function hold their vanilla jumps (0F 85, 0F 84)."
+  },
+  {
+   "rva": "0x4B3432",
+   "kind": "instruction",
+   "name": "ManageExpeditions_GiveBackPlayedLenderGate",
+   "signature": null,
+   "no_signature": null,
+   "comment": "In CAIUnit::ManageExpeditions' give-back arm: `mov ecx, [gamestate+0xBCC]` and `cmp [ecx + expeditionary_owner_id (+0x290)*4], 0` (0x4B3442) - **a unit lent by a country a person plays is never given back by the AI**; it goes home only by the date route (the lender's withdrawal row and RunCountryDailyPass), an annexation or an exile. See reversing/findings/FINDINGS-expedition.md, section 3.1a.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-expedition.md",
+   "evidence": "disasm 0x8B336A-0x8B34EA: the inlined game-state getter, then 0x8B342C `mov eax, [edi+0x28C]`, 0x8B3432 `mov ecx, [esi+0xBCC]`, 0x8B343C `mov eax, [edi+0x290]`, 0x8B3442 `cmp dword [ecx+eax*4], 0`, `jne 0x8B3A21` (the loop's next). Agrees with the record's 'left alone when a human plays the owner'."
+  }
+ ],
+ "struct_fields": [
+  {
+   "struct": "CCountry",
+   "offset": "0x748",
+   "name": "auto_maintain_convoy",
+   "type": "bool",
+   "comment": "Guards CCountry::DistributeConvoyShips in RunCountryDailyPass. **The save key `auto_maintain_convoy`, read**: CCountry::LoadKey's case for token 0x567 is `add ebx, 0x748; push ebx; call ParseBool` (0x4CE03C), so the pairing is the loader's and no longer by order. **Forced to 1 every day for a country no person plays**, with +0x749, +0x74A and +0x74B (RunCountryDailyPass_ForceUnplayedAutomation, 0x4DB730). See reversing/findings/FINDINGS-supplyconvoys.md, section 6, and FINDINGS-leaderassign.md, section 8.1a.",
+   "source": "reversing/findings/FINDINGS-supplyconvoys.md",
+   "revises": "The pairing with its save key was inferred from order; the loader's case for the key is now read, and the daily forcing for unplayed countries is added. Name and type unchanged.",
+   "evidence": "CCountry::LoadKey's jump table at 0x4CDD7F (`add eax, -0x542; cmp eax, 0xE7; movzx ecx, byte [eax+0x4CF9D4]; jmp [ecx*4+0x4CF984]`) followed for tokens 0x567, 0x568, 0x569 and 0x5A5 (saveTokens.json: auto_maintain_convoy, auto_supply_convoy, auto_resource_convoy, auto_assign_leaders): the cases at 0x4CE039, 0x4CE05F, 0x4CE085 and 0x4CE0AB are each `add ebx, 0x748 / 0x749 / 0x74A / 0x74B; push ebx; call ParseBool`. The daily store read at 0x4DB727-0x4DB737 (RunCountryDailyPass_ForceUnplayedAutomation). Shown wrong by ebx not being the country in LoadKey's cases - it is the `this` every other case of the function adds a field offset to."
+  },
+  {
+   "struct": "CCountry",
+   "offset": "0x749",
+   "name": "auto_supply_convoy",
+   "type": "bool",
+   "comment": "Guards CCountry::MaintainSupplyConvoys in RunCountryDailyPass. **The save key `auto_supply_convoy`, read**: CCountry::LoadKey's case for token 0x568 is `add ebx, 0x749; push ebx; call ParseBool` (0x4CE062). **Forced to 1 every day for a country no person plays** (the word store 0x101 at 0x4DB727 sets it with +0x74A; RunCountryDailyPass_ForceUnplayedAutomation). See reversing/findings/FINDINGS-supplyconvoys.md, section 6, and FINDINGS-leaderassign.md, section 8.1a.",
+   "source": "reversing/findings/FINDINGS-supplyconvoys.md",
+   "revises": "The pairing with its save key was inferred; the loader's case is now read, and the daily forcing is added. Name and type unchanged.",
+   "evidence": "CCountry::LoadKey's jump table at 0x4CDD7F (`add eax, -0x542; cmp eax, 0xE7; movzx ecx, byte [eax+0x4CF9D4]; jmp [ecx*4+0x4CF984]`) followed for tokens 0x567, 0x568, 0x569 and 0x5A5 (saveTokens.json: auto_maintain_convoy, auto_supply_convoy, auto_resource_convoy, auto_assign_leaders): the cases at 0x4CE039, 0x4CE05F, 0x4CE085 and 0x4CE0AB are each `add ebx, 0x748 / 0x749 / 0x74A / 0x74B; push ebx; call ParseBool`. The daily store read at 0x4DB727-0x4DB737 (RunCountryDailyPass_ForceUnplayedAutomation). Shown wrong by ebx not being the country in LoadKey's cases - it is the `this` every other case of the function adds a field offset to."
+  },
+  {
+   "struct": "CCountry",
+   "offset": "0x74A",
+   "name": "auto_resource_convoy",
+   "type": "bool",
+   "comment": "Guards CCountry::MaintainResourceConvoys in RunCountryDailyPass. **The save key `auto_resource_convoy`, read**: CCountry::LoadKey's case for token 0x569 is `add ebx, 0x74A; push ebx; call ParseBool` (0x4CE088). **Forced to 1 every day for a country no person plays** (the word store at 0x4DB727; RunCountryDailyPass_ForceUnplayedAutomation). See reversing/findings/FINDINGS-supplyconvoys.md, section 6, and FINDINGS-leaderassign.md, section 8.1a.",
+   "source": "reversing/findings/FINDINGS-supplyconvoys.md",
+   "revises": "The pairing with its save key was inferred; the loader's case is now read, and the daily forcing is added. Name and type unchanged.",
+   "evidence": "CCountry::LoadKey's jump table at 0x4CDD7F (`add eax, -0x542; cmp eax, 0xE7; movzx ecx, byte [eax+0x4CF9D4]; jmp [ecx*4+0x4CF984]`) followed for tokens 0x567, 0x568, 0x569 and 0x5A5 (saveTokens.json: auto_maintain_convoy, auto_supply_convoy, auto_resource_convoy, auto_assign_leaders): the cases at 0x4CE039, 0x4CE05F, 0x4CE085 and 0x4CE0AB are each `add ebx, 0x748 / 0x749 / 0x74A / 0x74B; push ebx; call ParseBool`. The daily store read at 0x4DB727-0x4DB737 (RunCountryDailyPass_ForceUnplayedAutomation). Shown wrong by ebx not being the country in LoadKey's cases - it is the `this` every other case of the function adds a field offset to."
+  },
+  {
+   "struct": "CCountry",
+   "offset": "0x74B",
+   "name": "auto_assign_leaders",
+   "type": "bool",
+   "comment": "Whether a unit placed, joined or made a headquarters is given CUnit::AssignBestLeader. CCountry::SaveContents writes this byte under the key auto_assign_leaders (`movzx eax, byte [edi+0x74B]; mov ecx, 0x5A5; call SaveWriteBool` at 0xD12B6), so the name is read, not inferred. The start's own assignment does not ask it. See reversing/findings/FINDINGS-leaderassign.md, section 8. **Every reference to it, read 2026-11-21 (section 8.1a)**: loaded by CCountry::LoadKey's case for token 0x5A5 (`add ebx, 0x74B; push ebx; call ParseBool`, 0x4CE0AE); stored only by CToggleAutoAssignLeadersCommand::Execute (the flip, 0x1D825B) and by RunCountryDailyPass, `mov byte [ebx+0x74B], 1` for every country no person plays, every day (0x4DB737, RunCountryDailyPass_ForceUnplayedAutomation); read by CUnitDeployment::DeployAt (0x17DD67), CUnitDeployment::JoinUnit (0x107019), CMergeCommand::Execute (0x1DBE02), CTransferSubUnitCommand::Execute (0x1DCD6C), CCreateHigherCommand::Execute (0x1DFE66), CCreateNewHQCommand::Execute (0x1E10A8), CUnitSplitCommand_TakeSubUnit (0x1EB6F3) and the leader window's checkbox (0x367F31). The AI's own reshuffle, CEU3AI_AssignLeadersToLeaderlessUnits, does not read it. **So the AI never turns it off and holds it on**: only the player's checkbox, which posts the toggle for the player's own country, can clear it, and only for a played country.",
+   "source": "reversing/findings/FINDINGS-leaderassign.md",
+   "revises": "Adds the loader's case, the one other writer (the daily forcing for unplayed countries) and the complete list of readers; the existing text is kept. Name and type unchanged.",
+   "evidence": "CCountry::LoadKey's jump table at 0x4CDD7F (`add eax, -0x542; cmp eax, 0xE7; movzx ecx, byte [eax+0x4CF9D4]; jmp [ecx*4+0x4CF984]`) followed for tokens 0x567, 0x568, 0x569 and 0x5A5 (saveTokens.json: auto_maintain_convoy, auto_supply_convoy, auto_resource_convoy, auto_assign_leaders): the cases at 0x4CE039, 0x4CE05F, 0x4CE085 and 0x4CE0AB are each `add ebx, 0x748 / 0x749 / 0x74A / 0x74B; push ebx; call ParseBool`. The daily store read at 0x4DB727-0x4DB737 (RunCountryDailyPass_ForceUnplayedAutomation). Shown wrong by ebx not being the country in LoadKey's cases - it is the `this` every other case of the function adds a field offset to."
+  }
+ ],
+ "vftable_slots": {
+  "CToggleAutoAssignLeadersCommand": {
+   "7": {
+    "name": "GetTypeId",
+    "signature": "int __thiscall GetTypeId(CToggleAutoAssignLeadersCommand* this)"
+   },
+   "13": {
+    "name": "Clone",
+    "signature": "CCommand* __thiscall Clone(CToggleAutoAssignLeadersCommand* this, Hoi3CString arg)"
+   }
+  }
+ },
+ "frontier": []
+}

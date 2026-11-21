@@ -298,6 +298,27 @@ day-of-month arithmetic:
   `0x92492493` magic and `0x8A1D40(this)` runs only when the remainder is zero - a **weekly**
   sub-task on top of the daily one.
 
+### 1a Where the ministers fall in the pass, and which number their hour rests on (read 2026-11-21)
+
+**The minister loop's order.** ProcessAI's minister loop (`0x4896C8`) walks the CEU3AI's list at `+0x74` along node
+`+8`, calling slot 9 (`CAIAgent::Update`) on each enabled minister. `CEU3AI::CreateMinisters` appends each at the tail,
+in this order: foreign `+0x60`, production `+0x64`, espionage `+0x68`, tech `+0x6C`, politics `+0x70` - each append
+writing `+0x78`, bumping `+0x7C` and writing `+0x74` only when the list was empty (`0x8889A6`, `0x888A9F`, `0x888B98`,
+`0x888C94`, `0x888E46`). `ApplyPlayerDelegation` appends a re-created minister at the tail again. Straight after the loop
+the foreign minister answers its offers (`AnswerPendingOffers`, at `0x4896F7`), every pass and not only in its hour.
+
+**Where the loop sits in the pass.** After the landless return: with `owned_province_count` (`+0xCF8`) at nought or
+less and the country not in exile (`+0x95`), ProcessAI runs `CEU3AI_SendLandlessUnitsOnExpedition` and returns at
+`0x489618`, so **a landless country runs no minister at all**. Before every unit agent (`0x48986D`) and the unit blocks,
+so the minister working in an hour has worked before the country's units move.
+
+**Which number the hour rests on.** `CAIAgent +0x38` is the country's database index, `CCountry +0xCA8` - `---` 0, then
+`common/countries.txt`'s order from 1 (REB 1, GER 2 in Their Finest Hour): `CGameState::StartAI` passes it to
+`CEU3AI::CEU3AI`, which keeps it at `+0x24`, and every `CAIAgent::CAIAgent` takes it from there. The politics test,
+re-read at `0x8A1A5F`-`0x8A1A9B`: `(+0x38 + 0x11) idiv 24` against `(tick - 0x29C55C0) idiv 24`; 43,800,000 is a whole
+number of days, so the right side is the hour of the day. The offsets 1, 3, 5, 13 and 17 are distinct mod 24, so no two of
+a country's ministers work in one hour; only the tech minister's monthly re-plan runs outside its hour. `confirmed`.
+
 ## What the ministers decide: they ask the mod's Lua
 
 Every minister's slot 10 ends in the same shape:

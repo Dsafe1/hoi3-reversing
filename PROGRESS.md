@@ -106,10 +106,10 @@ These carry a game in progress. Their `LoadKey` is the grammar of a save block.
 | `CAIInvasion` | `CAIAgent` |  | 18 |  | 15 |  | 4 | read |  |
 | `CAIPoliticsMinister` | `CAIAgent` | 0x5C | 1 lua |  | 4 |  | 107 | named |  |
 | `CAIProductionMinister` | `CAIAgent` |  | 2 lua |  | 6 |  | 107 | named |  |
-| `CAIStrategy` | `CPersistent` |  | 58 + 4 lua | 11/22 | 24 | CAIStrategy.hpp | 324 | read |  |
+| `CAIStrategy` | `CPersistent` |  | 59 + 4 lua | 11/22 | 27 | CAIStrategy.hpp | 324 | read |  |
 | `CAISubscriber` | `CReferenceObject` |  |  |  |  |  |  | RTTI |  |
 | `CAITechMinister` | `CAIAgent` | 0x80 | 3 + 3 lua |  | 9 |  | 107 | part |  |
-| `CAIUnit` | `CAIAgent` |  | 105 |  | 47 |  | 99 | read |  |
+| `CAIUnit` | `CAIAgent` |  | 105 |  | 48 |  | 99 | read |  |
 | `CActiveMission` | `CPersistent` |  | 6 | 4/5 | 2 | CActiveMission.hpp | 108 | read |  |
 | `CAddPlayer` | `CCommand` |  |  |  | 2 |  | 1 | keys |  |
 | `CAddTraitEntry` | `CLeaderHistoryEntry` |  |  |  | 2 |  |  | RTTI |  |
@@ -147,7 +147,7 @@ These carry a game in progress. Their `LoadKey` is the grammar of a save block.
 | `CCallAllyAction` | `CDiplomaticAction` |  | 1 lua | 1/1 | 15 |  | 10 | placed |  |
 | `CCarrierProtection` | `CAirOrder` |  |  |  | 4 |  | 59 | RTTI |  |
 | `CCasusBelli` | `CRelation` |  | 1 | 1/1 | 7 |  | 7 | placed |  |
-| `CChangeFoG` | `CCommand` |  |  | 2/2 | 1 |  | 1 | placed |  |
+| `CChangeFoG` | `CCommand` |  |  | 2/2 | 2 |  | 1 | placed |  |
 | `CChangeLimited` | `CWarHistoryEntry` |  |  |  |  |  |  | RTTI |  |
 | `CChangeSpyMission` | `CCommand` | 0x54 | 6 | 4/4 | 7 |  | 220 | read |  |
 | `CChangeSpyPriority` | `CCommand` | 0x50 | 5 | 3/3 | 7 |  | 1 | read |  |
@@ -166,7 +166,7 @@ These carry a game in progress. Their `LoadKey` is the grammar of a save block.
 | `CConvoyConstruction` | `CConstruction` |  | 1 | 1/1 | 6 | CConstruction.hpp | 40 | placed |  |
 | `CConvoyEscortOrder` | `CNavalOrder` |  |  | 1/3 | 8 |  |  | placed |  |
 | `CConvoyRaid` | `CNavalOrder` |  |  | 1/1 | 7 |  | 62 | placed |  |
-| `CCountry` | `CPersistent` |  | 287 + 71 lua | 69/126 | 177 | CCountry.hpp | 108 | read |  |
+| `CCountry` | `CPersistent` |  | 287 + 71 lua | 69/126 | 178 | CCountry.hpp | 108 | read |  |
 | `CCountryDate` | `CPersistent` |  |  | 1/2 | 1 |  |  | placed |  |
 | `CCountryHistory` | `CHistoryContainer` |  |  |  | 2 | CCountryHistory.hpp | 108 | keys | **read**: `history/countries`, where a date is a key. See GameClasses/CCountryHistory.hpp |
 | `CCountryValue` | `CPersistent` | 0x14 | 2 | 1/2 | 1 |  | 9,078 | placed |  |
@@ -900,7 +900,7 @@ One class per effect, trigger, command and decision the event scripts can use. E
 | `CCreateAllianceEffect` | `CCountryTargetEffect` | 0x28 |  | 3/91 | 2 |  | 13 | RTTI |  |
 | `CCreateConvoyCommand` | `CCommand` | 0x48 | 3 | 2/2 | 3 |  | 1 | placed |  |
 | `CCreateHigherCommand` | `CCommand` | 0x58 |  |  | 5 |  | 1 | keys |  |
-| `CCreateLeaderCommand` | `CCommand` |  |  | 1/1 | 1 |  | 1 | placed |  |
+| `CCreateLeaderCommand` | `CCommand` |  |  | 1/1 | 2 |  | 1 | placed |  |
 | `CCreateNewHQCommand` | `CCommand` |  |  | 2/4 | 3 |  | 1 | placed |  |
 | `CCreateRebelsEffect` | `CIntEffect` | 0x28 | 1 | 3/91 | 3 |  |  | part |  |
 | `CCreateRevoltEffect` | `CIntEffect` |  |  | 3/91 | 2 |  | 528 | RTTI |  |
@@ -1180,7 +1180,7 @@ One class per effect, trigger, command and decision the event scripts can use. E
 | `CThreatChange` | `CCountryHistoryEntry` |  | 2 |  | 2 |  |  | part |  |
 | `CThreatEffect` | `CEffect` | 0x30 | 3 | 3/3 | 3 |  | 387 | placed |  |
 | `CThreatTrigger` | `CTagTrigger` | 0x4C | 1 | 1/2 | 3 |  |  | placed |  |
-| `CToggleAutoAssignLeadersCommand` | `CCommand` |  |  | 1/1 | 1 |  | 1 | RTTI |  |
+| `CToggleAutoAssignLeadersCommand` | `CCommand` |  |  | 1/1 | 5 |  | 1 | RTTI |  |
 | `CToggleAutoMaintainConvoysCommand` | `CCommand` |  |  | 1/1 | 2 |  | 1 | RTTI |  |
 | `CToggleAutoResourceConvoysCommand` | `CCommand` |  |  | 1/1 | 2 |  | 1 | RTTI |  |
 | `CToggleAutoSupplyConvoysCommand` | `CCommand` |  |  | 1/1 | 2 |  | 1 | RTTI |  |

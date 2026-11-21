@@ -172,6 +172,41 @@ further).
 
 **The end of a loan is never automatic on a change of diplomacy.** Reasons a unit returns: (1) the daily pass on an expired date; (2) `AnnexCountry` (host annexed - units lent to it and units it lent out are returned first; FINDINGS-surrender A); (3) `SetGovernmentInExile` (host in exile: of its units on ground whose controller is not its friend by `CCountry::IsFriend(controller, exile, 1)` - a unit at sea is never tested - its own are destroyed on the spot and the lent ones collected; after the walk each collected unit is `ReturnFromExpedition`'d and then `CCountry::ShatterUnit`'d by its new owner, the lender. A lent unit on a friend's ground, or at sea, stays lent to the exile. A lent corps standing on such ground goes home without its divisions, and each of those, collected on its own account, follows it - one message each; FINDINGS-surrender C.2, steps 4 and 5); (4) the AI's commands; (5) a save's load. **Nothing returns it when the lender leaves the alliance, the two go to peace or a war ends.** Search: `findRefs.py --callers 0x5020E0` gives exactly four callers (the daily pass, `AnnexCountry` twice, `SetGovernmentInExile`), and `findRefs.py --callers 0x5E95B0` three callers (all AI); the writers of `+0x290` over the image (fieldchain census, 153 sites in 111 functions) are `CUnit::CUnit`, `CUnit::LoadKey`, `CUnit::ReturnFromExpedition`, `CUnit_TransferChildren`, `CSendExpeditionCommand::Execute`/`_TransferSubtree`, and `Apply`. Positive control: the same census finds Apply's known writes at `0xA39F86` and `0x5E982C`.
 
+### 3.1a The AI and expeditions to a played country, and a landless country's units (read 2026-11-21)
+
+**The AI never offers an expeditionary force, to anyone.** `CSendExpeditionaryForceAction`'s vftable `0x15FB934` is
+written in three constructors only: `0x639260`, called only from the Lua constructor wrapper (`0x58A35F`) - such an action
+is invalid, nothing filling its unit; `0x639400`, called only from `CDiplomaticAction::Create`, whose callers are
+`CCountry::LoadKey`, `CDiplomaticActionCommand::LoadKey`, `MakeDiplomaticActionToward` and
+`CCountry::GetDiplomaticActionsToward`, the last two serving only `CDiplomacyView::RebuildActionList` (`0x38C27C`), the
+player's own rows; and `0x6394E0`, from slot 16 (`0xA3AF30`), the Clone. Their Finest Hour's Lua names expeditions only in
+`DiploScore_SendExpeditionaryForce`, which answers an offer. **Positive control**: the same caller search on
+`CDeclareWarAction`'s constructor (VA `0xA11DF0`) finds the AI's in `CAIForeignMinister::DoWork` (`0x49D97C`) and
+`CAIStrategy_RecheckWarTargets` (`0x4AD87F`). So `AskPlayer`, `CAskExpedition` and the `ASKEXPEDITIONREQDESC` popup are
+reached only when another player sends one.
+
+**But the AI can hand a unit to a played country.** `CAIUnit::ManageExpeditions`' lend arm has one test of a person
+(`0x4B3886`): where a person plays the controller of the area the unit stands in (`COwnerArea::GetController`), the lend
+goes on only where `CEU3AI_HasPriorityProvinceInArea(ai, area)` holds; the command goes to the controller of the unit's
+**own province** (`+0x334`/`+0x338`, pushed at `0x4B396F`); where the area's controller is not played there is no test of
+a person, even with the province's controller played. `CSendExpeditionCommand` moves the unit at once, with no offer,
+dialog, message or wait; only the lend's other tests apply - own ground excluded, no enmity either way, the same faction
+pointer (two factionless countries pass), a leaf unit below theatre level, the area outside its own theatre. **The
+give-back arm never returns a unit lent by a played country** (`0x4B3432`/`0x4B3442`); such a unit goes home only by the
+date, an annexation or an exile.
+
+**A landless country's units** (`CEU3AI_SendLandlessUnitsOnExpedition`, `0x499A10`, read whole): every hour, and only for
+a country in a real faction (slot 7). Each unit with `oob_level != 0` walks the other members, an exile skipped: **a fleet
+or an air unit** (slot 15 false) goes only to the faction's leader, its first member (`---` with none); **a land unit**
+goes to the member holding its province - to the leader instead where it stands on the leader's ground, or where its
+province's holder is in another faction or none. No test of a person, here or in ProcessAI before it; its callees are
+`GetCountry`, faction slots, the allocator and the command's constructor. So a played member can receive such units
+unasked; a played landless country's own would go the same way (*inferred*, the state not checked in play).
+
+**Not settled**: whether the receiver's give-back arm sends such units straight back to a landless lender - it gives
+back where `AreaMayWidenFrontSearch(owner, area, &x, true)` is false, not read for an owner with no land; and which units
+of the landless list are children of others, the command carrying a whole tree. `confirmed` but where marked.
+
 ## 4. What a lent unit is afterwards
 
 Fields: `expeditionary_owner` (+0x28C `CCountryTag`, +0x290 id half: the lender, `---`/0 otherwise), `expeditionary_date` (+0x294: `defines.end_date` when not being sent home - the constructor's default and the value at every hand-over; an hour tick otherwise), `owner` (+0x124: the host). The lender's list `expeditionary_units_lent` (+0xBBC) holds it; on load it is rebuilt from `expeditionary_owner` (`CUnit::LoadKey`, `CCountry_AddToLentList`).

@@ -296,6 +296,28 @@ the pull 11.
 
 *Hardcoded*: every figure here - the 1000, the four hours of a sea battle, kind 3, the oob levels.
 
+### A.4f How the careful finders weigh fleets and air units (read 2026-11-21)
+
+Both `CSafePathFind::MayStep` (`0x1A2AE0`) and `CVerySafePathFind::MayStep` (`0x1A2C40`) first ask `CPathFind::MayStep`,
+and both let the last step, into the goal, through.
+
+**A fleet or an air unit** (slot 16 or slot 17 true): both compute `EnemyNavalStrengthIn(to->units, our tag) x 1000`
+(`0x5A2BF7`, `0x5A2CE9`) and refuse where it exceeds the sum of `+0x5C` over the moving unit's `CUnit +0xB8` list.
+`EnemyNavalStrengthIn` (`0x1D6900`, `ret 8`) skips land units (slot 15) and air units (slot 17), keeps each unit whose
+owner answers `CCountry::IsEnemy` (the province form) about us with the fleet's own province - so an undeclared war
+covering it counts, and REB on either side - sums ship strength in thousandths and divides once, as an int, by 1000. The
+`+0xB8` list's elements are unidentified and it was empty on every unit of a running game (`FINDINGS-liveread.md`,
+section 102), so in practice any enemy fleet of one whole point of strength bars a province short of the goal, and enemy
+land and air units do not. The very safe finder's controller-at-war and land-battle tests apply to land units alone.
+
+**A land unit in the safe finder** (`0x5A2B46`-`0x5A2BE1`): `to`'s non-naval units, land and air both, are walked; for each
+whose owner our country holds an enemy (`IsEnemyTag(us, their tag)`, REB counted, an undeclared war not counted), a **REB**
+unit in a province our country does not own (`+0x330`) refuses the step outright (`0x5A2B9F`-`0x5A2BBF`), and any other - a
+rebel in our own province among them - adds `UnitSumStrength` (thousandths, undivided). The same comparison against
+`+0xB8` follows, so any hostile land or air unit refuses the step. The record had the REB arm the wrong way round
+("skipped where the province's owner is the unit's own"). `confirmed`. *Not settled*: what `CUnit +0xB8` holds, and
+whether anything fills it.
+
 ### A.5 Garrisons placed (`CAIUnit_FillGarrisons`, `0x4CACB0`) and the rear (`CAIUnit_PlaceReserves`, `0x4CB840`)
 
 **Garrisons.** Each target wants |garrisons| / |targets|, the first remainder ones one more. A threatened target adds the brigades of hostile land units heading in. The want is capped at the stack cap. Candidates are the garrison divisions, plus every agentless division of the played country. A candidate must be out of battle, free to leave, in the target's area (any area if that is a focus area), and not in a threatened province; unless the target is threatened, it is not pulled from a fuller hold position. The nearest by squared distance wins (x2 for a role-5 army leaving a higher-scored position).
@@ -939,6 +961,31 @@ Whether a unit may be given a target in an area (or keep one). False when: the a
 6. **With both set**: *troops* - each listed unit bound for debark that stands in embark's area and is not aboard, fighting or retreating adds its weight; if it stands at embark it is boarded there (`0x4D4070`, `CLoadArmyCommand`), otherwise marched there (`MoveUnit 0,1,1,0`). *Capacity* - the transports at embark whose order slot 24 is false add `transport_capability / 1000` each. *Sending transports* - while weight > capacity, send (`MoveUnit 0,0,0,0`) the transport that is not at embark, has no blocking order (an order answering slot 24 passes only if of kind `0x4E5`/`0x56C` and the unit not moving), passes `CUnit::CanMoveTo(embark)`, and has mean organisation >= 0.01, with the smallest `(((1-strength)+(1-org))*2+1) x sea distance / 1000`. *Then* the first idle transport in embark's port runs `0x4D4D40` (unload/merge), or failing that `0x4D42D0`.
 
 **Against the saves**: 12 pairs in `_01_04_12`, 10 in `_01_08_07` and 7 in `_04_20_03`; in every one some unit under that theatre has `target = debark`. Several already stand at embark: the 7th Indian at Karachi; the 85eme/182eme at Alger with the XIX Region; the 6th Indian at Rangoon. The 4th Indian (Delhi -> Diego Garcia) carries a `strategic_redeployment` to Karachi, the embark port - the march of step 6. Ponape, Truk, Saipan and Eniwetok garrisons and the Taiwan division are all bound for Sapporo, embark Gaoxiong; the island garrisons' own provinces lie in no real area, so only Taiwan's area counts toward embark.
+
+### F.7a The reassign flag (read 2026-11-21)
+
+`CAIUnit +0x5C`, `reassign_areas_now`, makes `CAIUnit::AssignAreaTargetsAndSealift` (`0x4C4370`) run at the agent's next
+hour: the sealift's gate (`0x8C43B7`) runs it where the flag is set, or it is forced at the daily hour, or the country's
+units are not run by the AI (`CEU3AI +0x2C` clear); it clears the flag on entry (`0x8C43CB`). The flag is set in three
+places:
+
+- **`CAIUnit::CAIUnit`**, seeded 1 (`0x8AF574`).
+- **Slot 70, `CAIUnit::OnUnitUnloaded` (`0x4D54A0`, `ret 8`)**, told through the first agent up the **fleet's** hierarchy
+  by `RemoveFromTransport` (`0x1CF179`) and `CNavy::UnloadCarried` (`0x1CFE86`), before carried_by is cleared. In order:
+  where the unit's carrier (`CArmy +0x300`) has a `+0x98` object and `+0x2EC` = 1, `CEU3AI::IssueUnitOrder(ai, none, fleet,
+  the province that object's slot 0 answers)`; the unit's `+0x2C8` word zeroed; `0x497B40(ai, unit, province)`; the flag
+  set (`0x8D5503`).
+- **Slot 71, `CAIUnit::OnUnitEnteredProvince` (`0x4D5530`)**, told through the unit's own agent: set (`0x8D5619`) where
+  the previous province is a **sea zone** (template `+0x22`, is_land, clear) - the unit has come ashore - or where the
+  unit's target (`CArmy +0x2E8`) lies in the area it now stands in. The record had the first test as "not simulated";
+  `+0x22` is is_land, and simulated is `+0x13D`.
+
+**`CAIUnit::OnUnitCreated` (slots 17 to 19, `0x4D5320`, read whole) does not set it**; it only posts `CAttachUnitCommand`
+for a unit on the agent's requested list. The negative rests on a census of byte stores to `[reg+0x5C]` over VA
+`0x880000`-`0x8EA000`, 126,758 instructions decoded run by run between int3 padding: 18 stores, all four known agent sites
+among them (the positive control), the other 14 stack slots, `CEU3AI::CEU3AI`'s own `+0x5C`, and a `+0x5C`/`+0x5D` pair on
+the object at `CEU3AI +0x6C` in `CreateMinisters` and `ApplyPlayerDelegation`. Stores outside that range, and dword or
+word stores covering `+0x5C`, were not looked for. `confirmed`.
 
 ### F.8 `CEU3AI_RecallStrandedLandUnits` (`0x498870`), whole
 

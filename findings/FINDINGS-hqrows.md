@@ -241,6 +241,45 @@ read whole; a row's `slot 4` compared with `CUnitViewBaseEntry` by `vtable.py`.
 
 `CObjectivesEntry`'s constructor (`0x74E450`) registers three handlers beside the names `automate_checkbox`, `reorg_hq_checkbox` and `aggression_checkbox`, in that order: `0x74F9D0`, `0x74FC60`, `0x74FD70`. `0x74FC60` posts `CActivateUnitPlanCommand(unit, true, !allow_hq_reorg)`. `0x74FD70` posts `CToggleUnitAggressionCommand(unit, !has_own_aggression)`. The aggression is read by `CUnit::GetAggressiveness`, the only thing that uses it, for a battle's pick of tactic.
 
+### 7a. The AI behind a headquarters below a theatre (read 2026-11-21)
+
+**The handler.** `CObjectivesEntry::OnAutomateChecked` (`0x74F9D0`-`0x74FC51`), read whole; ECX is the entry - its glue at
+`+0x28` holds the entry and this member pointer (`0x74E512`-`0x74E552`) - and the unit is at `+0xD0`. On the state player's
+CEU3AI it climbs the unit's chain, the last non-null `+0x198` winning, so it finds the **topmost** agent, the unit's own
+included. **With one**, `CEU3AI_RemoveAgent`, whose `~CAIUnit` posts `CActivateUnitPlanCommand(unit, 0, 0)`, and the screen
+handed null through `ShowSelection` - so ticking the box on a corps under an automated army un-automates the army. **With
+none**, `CreateUnitAgent`, then `BuildPlan` (slot 76), then `ShowSelection(unit)`, then `SetArea(agent, GetArea(agent))`; and
+last the byte behind `+0xD4` is set. The agent is made by a direct call on that machine; what it does afterwards goes out as
+commands.
+
+**The agent.** `CreateUnitAgent` gives an agent below a theatre **no area id** and appends it last; its `SetUnit` switches
+the plan on, runs slot 78 and posts the powers once (`UpdatePlanPower`, only where a figure's whole part changes).
+
+**What runs it.** `CAIUnit::Tick` (slot 73) each hour as for any agent: subordinates, the land block, air and navy, the
+headquarters moved. Rows that do nothing for it: `SetArea`, which needs a level-0 unit and a theatre; `UpdatePlanAxis`,
+which returns for a played country; and row 15, the force planners, run only for a level-0 unit with an area id
+(`0x8B0AAD`-`0x8B0B7D`). For a played country ProcessAI adds only the even-hour invasion pair per agent and skips everything
+else (`0x8899E9`-`0x889A42`): no stances (`UpdateUnitStances`), no objectives (`GenerateUnitObjectives`), no theatre agents,
+no balancing.
+
+**Stances.** Every `CSetPlanAttributesCommand` construction, seven, their arguments read: `UpdateUnitStances` (the AI's
+alone), `UpdatePlanPower` and `ComputePlanForcesAndPower` (powers only, sentinels 5/3/3), `BuildPlan`'s theatre adoption
+(level 0), `SetPlanStance`, and the three stance rows. So a played agent below a theatre has the stances its plan held or
+the player picks on the row of the headquarters holding it, a ground pick going down to the agents below.
+
+**Objectives** are the player's: a plain right click with the headquarters selected posts `CTogglePlanObjectiveCommand`
+(priority 400, hold), and `DistributeObjectives` hands copies down to its sub-armies.
+
+**The ops area** comes only from `BuildPlan`'s main path (`FINDINGS-aiplans.md`, steps 2 to 7), run at the tick of the
+box; at the end of `CTogglePlanObjectiveCommand::Execute` (`0x5E734E`) and `CSetPlanAxisCommand::Execute` (`0x5E8486`), for
+the unit's own topmost agent, on every machine; and from `EnsureAgentForArea` (`0x88A957`), which on each refresh of the
+country's theatres calls it for every agent met before the one covering that theatre, only where `runs_units` is clear
+(`0x88A8B0`-`0x88A95B`) - that path also re-pointing an agent whose unit's root theatre is this one to the theatre's id
+(`0x88A8BB`-`0x88A908`). A new game's first hour makes a covering, unbound agent for every theatre of the played country
+ahead of any the player makes, so a later corps agent is reached there only for theatres made afterwards (*inferred* from
+the list's order). **A hazard, not provoked**: `CreateUnitAgent` reads `FindTheatreForUnit`'s answer without a null test
+(`0x89A23C`), so the box on a level-0 headquarters heading no theatre would read address 8. `confirmed` but where marked.
+
 ## Not established
 
 1. ~~Whether the two power bars' tooltips can ever be reached.~~ **They cannot: the maintainer hovered over them in the original on 2026-11-09 and none shows.** The text boxes `our_power_text` and `enemy_power_text` are declared after the bars and cover them (155 wide, 32 high, against bars 145 by 16), so the routine's two answers are dead.

@@ -68,6 +68,45 @@ ten days run from there and the first midnight rebuilds nobody who owns land (`F
 differ and 33 are the same - the threat lists move with every regiment built - and Britain's `antagonize` is the same in
 both (section D.3), as a list made from the same victory conditions would be.
 
+### A.1a Which diplomatic changes reach the ten-day rebuild, and when it can fall (read 2026-11-21)
+
+`CCountry_AfterDiplomacyChange` (`0xE39C0`) has **65 direct callers, and 7 more through `CCountry_RefreshDiplomacy`**
+(`0xE3EB0`: MakeVassal twice, `CCountry_Capitulate` four times, `RunYearlyPass`). The direct: the day's loop,
+`RunDailyPass` (VA `0x682E0F`); entering a game, `CInGameIdler::Enter` (`0x65C19B`, and `0x65D179` right after `in_game` is
+set); a change of hands, `CMapProvince::TakeControl`, for the old and the new controller; diplomatic actions,
+`CTradeAction::Apply` (4) and `CInfluenceNation::Apply` (2), and the Apply bodies of the alliance, guarantee, NAP,
+embargo, influence-alliance-leader and declare-war actions (two calls each, three for the embargo); effects, `add_core`,
+`remove_core`, `release_vassal`, `guarantee`, `end_guarantee`, `military_access`, `end_military_access`,
+`non_aggression_pact`, `end_non_aggression_pact`, `leave_alliance` and `end_war`; commands, `CDiplomaticActionCommand`,
+`CExecuteDecisionCommand`, `CCreateVassalCommand`, `CLiberateCountryCommand`, `CPerformCoupCommand`,
+`CToggleMobilizationCommand`, `CConstructConvoyCommand` and `CCreateLeaderCommand` (`0x1D6C70`, slot 6); and
+`ConsoleCmd_Guarantee`, `CustomGame_LeaveFaction` and a custom-game helper at `0x41BE20` (unnamed). The record had "most
+through `CCountry_RefreshDiplomacy`".
+
+Every caller runs A.2's test. The days are whole calendar days, `(tick - 43800000) / 24`; `RunHourlyTick` moves the date,
+runs the hourly pass and only then the daily pass, whose loop calls the test for each country just before that country's
+`RunCountryDailyPass`. So a due rebuild is taken in the tick of the first hour of the tenth day, and a diplomatic change
+can bring it forward only inside that tick - from the hour's own work (a capture's `TakeControl`) or from an earlier
+country's day (a capitulation's `RefreshDiplomacy`) - never by a day; a change made by a command after that tick finds the
+country rebuilt already. The caller list is `confirmed`; the timing `inferred` from the recorded order of the tick.
+
+### A.1b Which changes of government rebuild at once (read 2026-11-21)
+
+`CCountry_SetGovernment` (`0xE0460`) rebuilds the strategy only with `logHistory`, unthrottled - no ten-day test, no
+`in_game` test - resetting `rebuild_tick` and **not** setting `theatres_dirty`. Its seven callers:
+
+| caller | flag | what changes the government |
+| --- | --- | --- |
+| `CGovernmentEffect::Execute` (`0x9A10D4`) | true | `government` |
+| `CCoupEffect::Execute` (`0x9A1717`) | true | `coup_by = this \| from` only |
+| `CReleaseVassalEffect::Execute` (`0x9AF12C`) | true | the released country takes the liberator's |
+| `MakeVassal` (`0x4DA3D2`) | true | the vassal takes the overlord's: `create_vassal`, `po_puppet`, the exile swap |
+| `CChangeFoG::Execute` (`0x559B3B`) | true | a command; who posts it was not found (its constructor `0x559A50` is called only from slot 13, a clone) |
+| `CGovernmentChange::Apply` (`0x5EEDDE`, `0x5EEDFB`) | false | the history's own `government =` replayed forwards and backwards |
+
+A change of ruling party alone - a coup by an ideology, an election - never rebuilds, `Rebuild`'s eleven callers not
+including it. `confirmed`.
+
 ## B. The personality (`0x4A5DD0`, read on the listing)
 
 `Personality` (`+0x18`) is first set to the event strategy's (`CCountry +0x34C`, `ai_event_strategy +0x18`) where
@@ -103,6 +142,24 @@ are the military AI's.
 
 `0x4AD430` (receiver in `ESI`): `max_subunits` (`+0xF8`) = 5 x the whole IC of the home area (`CCountry`
 `core_home_area_ic / 1000`), at least 1 - a plain count, which the save writes with `%d` (Germany 665).
+
+### C.1a Who reads the shares, max_subunits and military access (read 2026-11-21)
+
+The strategy is held at `CCountry +0x48C`; every `lea`/`add R, 0x48C` that hands it on reaches one of 19 callees
+(`IsFrontWorthyEnemy`, `Rebuild`, `BuildTheatres`, `IsPreparingWarWith`, `CountEnemyUnitsInArea`, `GetThreat`,
+`GetAntagonism`, `RefreshTheatreProvinces`, `IsReadyForWar`, `MaintainTheatres`, `FindTheatreForUnit`, `IsPreparingWar`,
+`PruneWarTargets`, `CancelPrepareWar`, the constructor, the destructor and three stubs outside the AI), and the Lua API's
+`CAIStrategy` getters are the registered list. Within those, and within `0x8A3000`-`0x8AE800`: **`land_perc` (`+0xFC`) and
+`air_perc` (`+0x100`)** are read by `SaveContents` and their own setter alone; **`max_subunits` (`+0xF8`)** by `SaveContents`
+(`0x4A49B2`) alone; **`naval_perc` and `armor_bias`** have one reader outside the strategy,
+`CAIUnit_ComputePlanForcesAndPower` (`0x4B60F0`, the planner of a **played** country's theatre agents), through `CCountry
++0x590` (VA `0x8B6141`) and `+0x594` (`0x8B61A7`) - the arithmetic in `FINDINGS-forceneeds.md` 3.2 and 6.1a;
+**`military_access`** by its builder (through `GetAccessScore` as "already listed", `0x4A6723`), `MergeAIStrategy`
+(`0x4A3D9D`) and the save - Lua's `GetAccessScore` exists and no script of Their Finest Hour or BlackICE calls it; and
+**`wanted_subunits` (`+0x138`)** only by Lua's `GetWantedSubUnits`, likewise never called. Positive control: the same walk
+of callees finds `GetThreat`'s three C++ consumers, `CAIUnit_ScoreHoldProvince`, `CAIUnit_ProvinceHoldValue` and
+`CUnitPlan_ProvinceHoldScore`. `confirmed` for each scan; that nothing else reads these fields is `inferred` from them.
+Section N's "What reads the production shares" and section I's use of `GetAccessScore` are settled by this.
 
 ## D. `ApplyCountryAIStrategies` (`0x4A62A0`): the merges, the walk, then the lists
 
@@ -191,6 +248,24 @@ antagonises that controller by 200** - or by the `OR`'s share. That is Britain's
 none of it because it is played** (step 2): its list is the formula's alone.
 
 So every slot-10 body of the image's twenty is now read.
+
+### D.3a has_building and a unit type: what the walk does with them (read 2026-11-21)
+
+**`has_building`** (`CHasBuildingTrigger::WalkChildren`, `0x5E4A50`): where the leaf is not negated and the condition does
+not hold, it calls `CAIStrategy::AddBuildingProv` with the scope's province (`scope +0x28`), the building's name
+(`definition +0x1C`) and the walk's weight, asking nothing of the scope's country. The list `building_prov` (`+0x10C`) is
+uncapped, keyed by province and name together, and emptied at every rebuild.
+
+**A unit type** (`CSubUnitTrigger::WalkChildren`, `0x5DB2F0`): where the leaf is not negated and the scope's country is the
+walker, `CSubUnitTrigger::Evaluate` is asked, which can never hold for `N >= 1`, comparing definition pointers
+(`FINDINGS-triggerleaves.md`); so the leaf adds **the condition's own count N**, not the walk's weight, to
+`wanted_subunits[definition index]` (`+0x138`, `0x5DB396`), once per walk of the leaf, so that a region or `any_*` scope
+multiplies it.
+
+**Neither feeds anything**: `building_prov` is read only by `MergeAIStrategy` and `SaveContents`; `+0x138` only by Lua's
+`GetWantedSubUnits`, which nothing calls, and it is neither saved nor carried by `MergeAIStrategy`. This corrects D.3's
+"Both feed the military AI". No `faction_aims.txt` of Their Finest Hour or BlackICE uses either leaf. `confirmed` for the
+leaves; the absence of readers as C.1a.
 
 ## E. The province lists
 
@@ -307,6 +382,18 @@ C's (no `+ 1` here; C's at least 1), `pr = provT / ownC`, `power = (sr + pr) / 2
 (**C's** `neighbours[T]`, the other way round from F and G): +25 for a usable casus belli on T, +25 where `pr <= 0.2`.
 Where anything: +10 where T owns one province; **`acc >= 1`** → `AddProtect(T, round(acc))`, **capped at 6, or 12 for a
 diplomat**. So 60 is the most, and the start save's protect lists are 60, 50 and 25.
+
+### G.4a Historical friends (read 2026-11-21)
+
+`historical_friends` is a `CCountryList` at `CCountry +0x10A4` (last `+0x10A8`, count `+0x10AC`), filled by the history's
+`historical_friend = TAG` - `CHistoricalFriendChange::Apply` forwards calls `CCountry::AddHistoricalFriend` (`0x1EC940`),
+which appends with no test of a duplicate, and backwards takes the tag out (`0x4A8540`) - and by the save's
+`historical_friends` (`CCountry::LoadKey`), written only where the list is not empty (`0x4D19C2`). Its readers are the
+strategy's alone: `CCountry_IsHistoricalFriend` (`0x4A3370`), called by the antagonism builder twice (G.1, steps 2 and 8)
+and by the befriend builder once (the conquer-province pass-over), and the befriend builder's own walk at `0x4A89E5` for
+its +400. No history file of Their Finest Hour (`history`, `tfh/history`) or BlackICE uses the key - the control, that
+`join_faction` is found - and it occurs 0 times in `Germany1936_01_01_00` and `Ireland1938_08_03_14`, so the list is empty
+in both and every historical-friend term is inert there. `confirmed`.
 
 ## H. The scaling (`0x4A5B50`)
 

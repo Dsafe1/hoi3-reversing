@@ -585,6 +585,65 @@ recorded, and independently `SumSubUnitCounts(attacker) x STRAT_AIR_RAIDER_FOUGH
 **Not read**: whether the original's AI ever gives `0x592`; why `+0x110` is saved, no store to
 it having been found inside the rounds.
 
+### 9.1a Whether the AI ever gives air_convoy_raid (read 2026-11-21)
+
+**It never does**, and the same search says which orders the AI gives at all.
+
+**The AI makes an order in one way only, `CEU3AI::CreateUnitOrder` (`0x49AD00`)**, the AI's only maker of a
+`CSetOrderCommand`. The command's constructor (`0x1E1E70`) has eight callers: `CreateUnitOrder` at `0x49AD7C`, and seven
+in the orders windows - `CLandOrdersView::OnAccept` and `ClearUnitOrder`, `CNavalOrdersView::OnAccept`,
+`CAirOrdersView::OnAccept`, two unnamed functions beside it (`0x3436C0`, `0x347410`) and
+`CCurrentOrdersEntry::OnCancelOrder`. `CreateOrder` (`0x183AA0`) has 21 callers, none in the AI's code: the unit's own
+(`RetreatFromCombat`, `CheckOrderAndCombat`, `CancelMovement`, `SetOrder`), the commands' executes, the loader,
+`CGameState::DisposeSubUnit`/`RemoveUnit` and the orders windows. `CAirConvoyRaid::CAirConvoyRaid` (`0x199870`) has one
+caller, `CreateOrder`. `luabind.json` registers no order class and no `CSetOrderCommand`, so no script gives an order.
+`MissionIndexToOrderToken` (`0x184640`) would turn index 11 into 0x592; its one caller is
+`InitMissionEfficiencyModifiers` (at `0x183848`), which runs once at startup and gives no order.
+
+**The tokens the AI passes**, from all 13 direct calls of `CreateUnitOrder` and all 21 of `IssueUnitOrder` (`0x49ABD0`),
+each decoded from its function's entry. Three take the token in a register: `eax` = 0x6F9 or 0x579, chosen at
+`0x4CFF98`; `eax` from `[ebp-0x1C]`, written 0x700 at `0x4D025D` and 0x701 at `0x4D030C`; `esi` = 0x3A8 or 0x3A5, at
+`0x4D4705`, `0x4D4C4E` and `0x4D4D04`.
+
+| token | order |
+| --- | --- |
+| 0x18D | none |
+| 0x4E5 | support_attack |
+| 0x5A4 | strategic_redeployment |
+| 0x6DE | rebase |
+| 0x42E | patrol |
+| 0x6E6 | intercept |
+| 0x6E9 | convoy_raid |
+| 0x3A8 | transport |
+| 0x3A5 | invasion |
+| 0x6F9 / 0x579 | strategic_bomb / nuke_mission |
+| 0x6FD | logistical_strike |
+| 0x6FB | ground_attack |
+| 0x718 | air_intercept |
+| 0x56C | carrier_protection |
+| 0x570 | paradrop_mission |
+| 0x700 / 0x701 | naval_strike / port_strike |
+| 0x574 | rebase_air |
+| 0x6E5 | join_fleet |
+| 0x717 | join_air |
+
+**Never given by the AI**: move_order 0x255, reserves 0x398, sortie 0x6E7, convoy_escort 0x6E8, **air_convoy_raid
+0x592**, runway_cratering 0x6FE, installation_strike 0x6FF, interdiction 0x6FC, rebase_to_carrier 0x573,
+transport_supplies_mission 0x57A, air_reserve 0x716 and air_superiority 0x6FA. Convoy escort, patrol-related and rebase
+tokens appear in the AI's code only in `cmp`s testing a unit's existing order.
+
+**The census that settles it.** Every 32-bit immediate equal to each of the 33 tokens, byte-searched over the AI's code
+(VA `0x887000`-`0x8D8000`) and each hit decoded as the instruction holding it: every site the call reading found, plus four
+pushes that jump into a shared call - `0x8CD29A` rebase_air into `0x8CD3D3`, `0x8CD5F9` paradrop into `0x8CD7C9`,
+`0x8CDFB0` carrier_protection into `0x8CDFD6`, `0x8D3CCF` intercept into `0x8D3D1C` - and nothing for 0x592. **Positive
+control**: the same census finds convoy_raid 0x6E9 pushed at `0x8D2C9F`, the AI's naval raid. Over the whole image the
+dword 0x592 occurs 17 times: nine real uses - `CAirConvoyRaid::GetTypeId`, `MissionIndexToOrderToken`'s table,
+`CCombatant::CollectBombTargets` twice, `CBomberCombatant::FireUnit`, `CCombat::Tick`, `CAirOrdersView::BuildOrders`, the
+save-token registration of `air_convoy_raid` (`0x90441D`) and the token table in `.rdata` - and eight rel32 displacements.
+**So only the player's air orders window gives `CAirConvoyRaid`**, and section 9a's "not read" on it is answered. What this
+would miss: a token computed rather than written as an immediate, or an order object built outside `CreateOrder` - the
+second excluded by the constructor's single caller. `confirmed`.
+
 ## 10. Mission efficiency, and the penalty nothing reads
 
 A technology file gives a mission its figures in a block named after it:

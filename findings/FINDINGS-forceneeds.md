@@ -778,6 +778,20 @@ chain — now with a sharper question attached: not "are they zero" but "are the
 country, and are they *the same* on every country", because uninitialised memory would differ
 between them and a genuine zero would not.
 
+### 6.1a Correction: +0x590 and +0x594 are the strategy's naval share and armour bias (read 2026-11-21)
+
+`CCountry +0x48C` is the country's `CAIStrategy` held by value: `0x48C + 0x104 = 0x590` is its `naval_perc`, and `0x48C +
+0x108 = 0x594` its `armor_bias`. Both are written at every rebuild by `CAIStrategy_SetProductionShares` (`0x4ACE20`; stores
+`[this+0x104]` at `0x8ACE6B`, `0x8ACF5F`, `0x8AD2CD` and `0x8AD371`, `[this+0x108]` at `0x8ACE82`, `0x8AD258` and
+`0x8AD338`), zeroed by `ClearCollectedLists` (`0x8A3FC5`/`0x8A3FCB`), and saved and loaded as `naval_perc`/`armor_bias`.
+Section 6's four scans searched for the `CCountry` displacement and could not see a write through the strategy - the blind
+spot its closing paragraph allowed for; the decompiler already prints `(country->Strategy).naval_perc` at the load. So the
+shortage factor is `1.0`, or `1.0 + (0.2 - naval) x 2.5` where the naval share is under 0.2 - 1.1825 for Germany's start
+strategy (0.127), not a constant 1.5 - and the armour share is `round(demand x plains share x armor_bias)`, the bias 0.25
+for most countries, 0.33 for Germany as its faction's leader, 0.05 for Japan. A played country's delegated theatres do ask
+for armour and mechanised brigades, and the fuel halving is live; section 6's "never asks for a single armour brigade" and
+"half dead" are withdrawn. `confirmed`.
+
 ## 7. The new `CAIUnit` fields, and where each one comes from
 
 | offset | name | writer | reader |

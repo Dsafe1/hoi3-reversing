@@ -72,6 +72,23 @@ the area's provinces in their order:
 The sea fronts (`+0x84`) are read by nothing this file reaches. The land fronts are what everything below starts from,
 and what the foreign minister's readiness test counts (`FINDINGS-foreignminister.md` E).
 
+### B.1a The sea fronts are never read (read 2026-11-21)
+
+`COwnerArea +0x84` is read by nothing in the image but its own making: `COwnerArea::BuildFronts` (`0x47D800`), which frees
+and fills it, and `COwnerArea_SeaFrontOf` (`0x7E500`), the "in no sea front yet" test, whose one caller is
+`COwnerArea_FloodFront` at VA `0x47D7B8`. Two scans over a sweep of `.text`, split on runs of `int3` and resumed past
+decode stops: one for `mov X,[R+0x84]`, then a node load `[X]`, then the `CAreaBorder` vector's `+8`/`+0xC`, directly or
+through a stack spill; the other for the size idiom `sub Q,[Z+8]; sar Q,2` after the head load. For `+0x84` they find VA
+`0x47D940` (BuildFronts) and `0x47E501` (SeaFrontOf), and one false hit at `0x8B0D94`, which is `CTheatre +0x84`. The
+positive control, the same scans on `+0x74`, finds eight land-front readers: `CollectAreaFrontsForCountry` (`0x47DA8A`),
+`CAIStrategy_IsReadyForWar` (`0x8ADFAF`), `TheatreBordersAreaMost` (`0x4B129A`), `CNap_UpdateForceBalance` (`0xA473D8`),
+`CAIUnit::ScoreOpsAreaProvinces` (`0x8BDA5A`), an unnamed helper `0x82CB70` reached from `CFrontEnd::GetElementTooltip`, and
+land-front reads at `0x8A3CFD` (in the `CAIStrategy` destructor's range) and `0x47D852` (BuildFronts). So the sea fronts are
+built every time an area's fronts are rebuilt, and freed; a theatre's fronts are new borders `CollectAreaFrontsForCountry`
+makes of the land fronts alone - which is why no saved `area_theatre` front carries `sea=yes`, 0 times in
+`Germany1936_01_01_00.hoi3` (*measured*). `inferred`: wrong if a reader reaches the list by a shape neither scan matches, an
+iterator object or a lone read of the count at `+0x8C`. Section O's first item is settled by this.
+
 ## C. A country's fronts of an area (`CollectAreaFrontsForCountry`, `0x7DA40`)
 
 The record had it as a filter over `+0x74`. **It builds a new list**, the caller's, of fresh `CAreaBorder`s:
@@ -206,6 +223,24 @@ square root of the least `16 x (dx*dx + dy*dy)` between their `+0x60` provinces 
 candidate: the merging stops**. Otherwise S's fronts go to the winner (`AddFront(winner, front, false)`, the winner hot
 if one was), then its `provinces` (`CTheatre_TakeProvinces`, `0xAFBA0`), the winner's areas are made again, and S is
 deleted.
+
+### G.1a The merge limit for a played country at war (read 2026-11-21)
+
+The limit G names is set at `0x4AB4F5`-`0x4AB5BF`: from `0x186A0` (100000), and where `played_countries_array[strategy's
+id]` is non-zero and that country's `at_war` (`CCountry +0xACC`) is set, `eax = strategy +0xEC`, which becomes the limit
+where at least 1. `+0xEC` is the count of the theatres the strategy held before this build: nothing between the entry and
+`0x4AB7CC` writes `+0xE4`/`+0xE8`/`+0xEC`, and the old list is taken off only from `0x4AB7CC`. A theatre `S` is then a
+candidate against every other while more theatres are made than the limit (`0x4AB64C`-`0x4AB655`).
+
+**The clause never binds.** For a played country the full build is reached only before `in_game`, through the hourly
+fork - the four flagged callers all run in play; `CFaction::AddCountry` tests `in_game` at `0x4F63E7` and
+`UpdateAtWarAndEnemies` at `0x4E6CBB` - or in a running game where the strategy holds no theatres; with `in_game` set,
+theatres held and the country played, `BuildTheatres` refreshes instead (`0x4A9BE5`-`0x4A9C10`). The only hour before
+`in_game` is a new game's first, when every strategy is fresh and holds none; a loaded game runs no hour before it,
+`CInGameIdler::Enter` jumping past the weather hours and the two days with `loaded_from_save` set (`0x65C7F0`-`0x65C7FC` to
+`0x65CC6E`). So the held count is 0 wherever the clause is asked, the limit is 100000, and a played country at war merges
+as any other. The test is `confirmed` on the listing; that it never binds is `inferred`, taking `CPeaceAction::Apply` and
+the production screen's call at `0x7FC925`, which show no `in_game` test of their own, to run only in play.
 
 ## H. Set beside the old theatres
 

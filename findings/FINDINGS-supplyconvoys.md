@@ -235,6 +235,11 @@ and `auto_maintain_convoy`, in the order the save writes them (`inferred` from t
 from what each guards; the loader was not read). All three are `yes` for all 101 countries of the
 start-date save, the player's included.
 
+**The three convoy bytes read off the loader** (2026-11-21): `CCountry::LoadKey`'s cases for tokens 0x567, 0x568 and 0x569
+(`0x4CE039`, `0x4CE05F`, `0x4CE085`) are `add ebx, 0x748 / 0x749 / 0x74A; push ebx; call ParseBool` - auto_maintain_convoy,
+auto_supply_convoy and auto_resource_convoy, in that order, where they had been inferred from the order of the keys. All
+three are forced on daily for every country nobody plays (`FINDINGS-leaderassign.md`, 8.1a). `confirmed`.
+
 ## 7. Sharing the ships out: `CCountry::DistributeConvoyShips` (`0x4FD750`)
 
 One stack argument. `TotalNeededTransports (+0xB8) = 0`, `TotalConvoyTransports (+0xBC) =` the

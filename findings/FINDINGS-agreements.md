@@ -132,6 +132,37 @@ Otherwise an icon goes into the bar at `CInGameIdler+0x1D38`:
 - **Since the seed resets, the rolls are the same every hour: 47, 0, 56, 24, 68, 25, 87, 51…** There is no ≤ 30 cut-off on this path.
 - Actions failing slot 18, and replies, are dropped.
 
+### A4a. A played country's foreign policy left to the AI (read 2026-11-21)
+
+**The flag** is the local player record's `automation[0]` (`CHuman +0x38`, the save's `ai = {...}`). A scan for `mov
+R,[B+0x38]` followed by `cmp dword [R+4k],imm` finds, for k = 0, seven sites in six functions and nothing else testing flag 0
+by a constant index; positive control, the same scan finds the known flag-1 sites (`0x4DC154`, `0x7FFB31`, `0x888A7D`,
+`0x8890AD`, `0x8A638F`) and the flag-6 site (`0x889792`). The seven: `0x4DB036`, the 96-hour drop; `0x4DC4D3` and `0x4DC712`,
+`RunHourlyAITrade`'s player block and its Lua block; `0x644937`, `CEU3Idler::Update`; `0x888985`, `CEU3AI::CreateMinisters`;
+`0x888FD4`, `CEU3AI::ApplyPlayerDelegation`; `0xA35FA0` and `0xA36331`, `CTradeAction::Apply`'s messages. The readers by a
+view's index (`[+0x38][view +0x78]`) are interface only - `CCountryView` slots 11 to 14, `CDiplomacyView::ApplyAutomation`,
+`RestoreActionListUnlessAutomated`, `Update`'s automate-trade box - and the lobby, the save (`CGameState::LoadKey`,
+`CHuman_SetAutomation`) and the Lua's unused `CAI_IsAIControlled` complete the list.
+
+**While it is 1, of offers made to the country:**
+1. The country has a foreign minister, made at the arrow by `ApplyPlayerDelegation` or at the start by `CreateMinisters`;
+   a new minister's first day is skipped (`+0x70`).
+2. ProcessAI runs `AnswerPendingOffers` for it every hour, with no test of a player before `0x8896F7`, so proposals are
+   answered as an AI's: the Lua score, 30 or less declining, otherwise a draw of the game's generator % 100 under the score
+   accepting, one trade a call.
+3. `CEU3Idler::Update` shows nothing: no icons, no dialogs.
+4. The 96-hour drop applies (the gate at `0x4DAFBC`-`0x4DB03C`): no CEU3AI, passed over; unplayed, always dropped;
+   played, only where it is the state's player (`+0xC34`) **and** automation[0] is 1 - so in multiplayer another human's
+   country never expires on this machine.
+5. Automate-trade's path, its rand seeded with 1, is skipped; trades go through (2).
+6. Trade messages to the player are not raised.
+
+**Offers made by the country** are the foreign minister's (`ForeignMinister_Tick` at its hour, and the Lua trading at the
+country's hour), answered by their recipients as usual. Replies arriving on its own list are skipped by
+`AnswerPendingOffers` (type not PROPOSE) and deleted at the end of its call; their messages are still raised for every kind
+but trade, no other diplomatic action's Apply testing the flag. **Not changed**: event popups (gated on `+0x28` alone), and
+the answer an AI recipient gives. `confirmed`.
+
 ### A5. The reply reaches the proposer only as a message
 
 Execute runs slot 7 for the reply on every peer. That raises the WE/THEY/OTHER message in `FINDINGS-diploaction.md` §17, keyed on `played_country_id`. Its popup and log settings come from `interface/messagetypes.txt`: MILALLACCEPT and MILALLREJECT `popup=yes log=yes`; WENAP `popup=no log=yes`; THEYNAP `popup=yes`. Execute then queues the reply on the proposer's list, where (for the player) slot 19 shows nothing and the entry is deleted. Nothing else tells the player.

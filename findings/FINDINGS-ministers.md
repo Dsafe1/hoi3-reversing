@@ -438,6 +438,24 @@ group goes instead to the province of the first fleet with a carrier that has no
 waiting and is tried again the next day; building deployments are left alone. Finished buildings and convoys are delivered
 by the queue alike for every country (`CConvoyConstruction::Deliver`).
 
+### B.6a A join weighs no plan (read 2026-11-21)
+
+The join's score is `brigades x 10 x factor - the candidate's own plan_subunit_difference[type]` (`0x88B6EE`-`0x88B744`), in
+single precision, the factors 0.5 (float `0x15AB304`) and 3.0 (`0x171DC88`). The army_role jump table at `0x88BEC8`: role 3
+takes brigade role 4 at x3 and role 3 at x0.5; role 4 takes role 3 at x3 and role 4 at x0.5; roles 5 to 8 take only their
+own role. The entry is indexed by the brigade definition's `type_index` (`+0x24`) and subtracted only where `(end - begin)/4
+> type_index`.
+
+That vector (`CUnit +0x5C`) is written only through `CUnit::UpdatePlanForceNeeds`, whose three callers are
+`CUnit::UpdateDaily` at `0x1BB326`, `CUnit::RefreshPlanForceNeeds` at `0x1BD737`, and `CAreaEntry` slot 8 at `0x46EC0D`,
+which passes stack vectors. The first two return first where `oob_level >= 4` (`0x1BB273`-`0x1BB27C`,
+`0x1BD6F3`-`0x1BD6FC`), and their clearing arm is reached only below level 4; the constructor zeroes it (`0x1B5097`). So a
+division's, a fleet's and an air unit's vector stays empty and nothing is subtracted - and a candidate is in practice
+always such a unit, one with a headquarters having army_role 0 and taking nothing. **The plans' and the agents' wants of a
+type play no part in the choice**: brigade count x factor decides, the lowest under 100000 winning and the first of equals
+kept. `confirmed`. *Not settled*: a land unit of levels 1 to 3 holding no headquarters brigade would have the vector
+filled; whether one can exist in play was not looked for.
+
 ### B.7 What looks wrong and is what the bytes do
 
 - `ProductionMinister_Tick` runs every day; the desperation is made again on the 29th as well as the 1st and the 15th.

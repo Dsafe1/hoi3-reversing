@@ -298,6 +298,36 @@ for each improvement. Read for its shape only. **The save's units all agree with
 alone**, so whatever it did in the first two days moved nobody the save shows - the 31 leaders
 the AI's own new theatres hold apart.
 
+### 8.1a Who switches auto_assign_leaders, and the daily switch-on (read 2026-11-21)
+
+**The AI never turns it off, and the daily pass switches it on.** `RunCountryDailyPass` stores, at `0x4DB727`-`0x4DB737`,
+straight after REB's dissent is zeroed and gated only on `played_countries_array (state +0xBCC)[country->id] == 0`:
+
+    mov word [ebx+0x749], 0x101     ; auto_supply_convoy, auto_resource_convoy
+    mov byte [ebx+0x748], 1         ; auto_maintain_convoy
+    mov byte [ebx+0x74B], 1         ; auto_assign_leaders
+
+So every country no person plays has the four automation switches on at every midnight; a save's `no` on such a country
+lasts until the first, and a country handed back to the AI is on again the next day.
+
+**Every reference to `+0x74B`**, from a byte search for the dword 0x74B over the whole image, 21 hits each decoded
+(`fieldchain.py --field` sees only the `[reg+0x74B]` forms and misses the loader's `add ebx, 0x74B`): **loaded** by
+`CCountry::LoadKey`, token 0x5A5 into the jump table at `0x4CDD7F`, whose case `0x4CE0AB` is `add ebx, 0x74B; push ebx;
+call ParseBool`; **saved** at `0xD12B6`; **stored** only by `CToggleAutoAssignLeadersCommand::Execute` - `cmp byte
+[eax+0x74B], 0; sete cl; mov [eax+0x74B], cl`, a flip with no test of who plays - and the daily store above; **read** by
+`CUnitDeployment::DeployAt` (`0x17DD67`), `CUnitDeployment::JoinUnit` (`0x107019`), `CMergeCommand::Execute`
+(`0x1DBE02`), `CTransferSubUnitCommand::Execute` (`0x1DCD6C`), `CCreateHigherCommand::Execute` (`0x1DFE66`),
+`CCreateNewHQCommand::Execute` (`0x1E10A8`), `CUnitSplitCommand_TakeSubUnit` (`0x1EB6F3`) and the leader window's checkbox
+(`0x367F31`) - section 8's callers not read. The other hits are CProvince's save token 0x74B (`0x49577E`, `0x495FB3`), the
+token's registration (`0xD08FE9`) and jump displacements.
+
+**The toggle command.** Its vftable `0x11C89DC` is written in three places only: the prototype (`0x1D80F0`, from
+`RegisterCommandTypes` at `0x486D44`), the constructor (`0x1D8190`), whose one caller is
+`CLeaderAssignmentPanel::OnAutoAssign` (`0x368890`) for the player's country, and the Clone (`0x1D8280`, slot 13). No AI
+code posts it, and `CEU3AI_AssignLeadersToLeaderlessUnits` does not read the byte. So for a country the AI runs the
+automatic choice of a leader at deployment, join, merge, transfer, split and new headquarters is always on, its own
+reshuffle running beside it; for a played country it is on until its player unticks it. `confirmed`.
+
 ## 9. `CUnit::SetLeader`'s two flags, and skill on load
 
 `CUnit::SetLeader` (`0x1BFC10`) was recorded with its two trailing ints unexplained. Read whole:

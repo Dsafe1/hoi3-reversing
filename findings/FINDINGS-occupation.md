@@ -1569,6 +1569,60 @@ are ready, then mobilises them together; it posts only where the action changes.
 country file may override `Build_Underground` (France helps build them, Germany never). No script posts
 a mission or spawn command. `CCountry::GetRandomUnderGroundTarget` (`0x509920`) was not read.
 
+### E.9a The AI's undergrounds, read whole (read 2026-11-21)
+
+`AI_ManageUndergrounds` (`0x889E10`, rva `0x489E10`) runs from `0x889E10` to the `ret 4` at `0x88A876`, read whole on the
+listing; both of E.9's open items were already in the record - `0x47FD90` is `COwnerArea_TouchesHostileArea`, and unit slot
+27 is `CUnit::GetPower` (`0x5C73F0`, the one body in all four unit tables). ECX is `&ai->country_tag` (CEU3AI `+0x20`;
+ProcessAI does `lea esi,[edi+0x20]` at `0x889512`), the CEU3AI on the stack.
+
+**When it runs.** ProcessAI calls it at `0x8895C8` every hour, before the landless return, so a government in exile is
+managed too. It does nothing for id 0, for `REB`, for the game state's player (`+0xC34`) whatever its automation flags
+say, or for a country with no undergrounds (`+0xD68`).
+
+1. **Grouping.** The provinces of `underground_provinces` (`+0xD60`) are grouped by their area (`CMapProvince +0x2B4`) into
+   a map keyed by the `COwnerArea` pointer (`0x89BE70`, `0x89BEE0`), so areas are taken in address order (*inferred* from
+   the in-order walk at `0x88A7DD`). A province with no area is left out.
+2. **The score, per area with `provinces_count` (`+0x2C`) above 0**, from 0, and only where `TouchesHostileArea(area)`
+   holds, each land front (`+0x74`) walked in order:
+   - **C** is the controller of the front's first province whose controller is not its owner; with none, or a controller
+     id of 0, the next front;
+   - **L** is the owner of the first neighbour of that province (template edges, any kind) held by its owner, whose owner
+     `IsEnemyTag(C)`; **with no L the walk of every remaining front ends**;
+   - a front is passed over where `countries[L]->IsEnemyTag(&ai->country_tag)`;
+   - for every province of the front and every unit on its list (`+0x2B8`), the unit counting for its expeditionary owner
+     (`+0x28C`, where `+0x290` is set) or else its owner (`+0x124`): where `IsFriend(that, &C, true)` its `GetPower` goes to
+     sumC, otherwise where `IsFriend(that, &L, true)` to sumL;
+   - the front is passed over where sumL > 0 and sumC x 1000 / sumL < 1100 (a 64-bit path handles overflow);
+   - otherwise s = (sumC - sumL) x 100 / 1000, times 1500 / 1000 where the area's controller (`COwnerArea::GetController`)
+     is this country, and score += s - every divide `__alldiv`, toward nought;
+   - after the walk, score is held to at most 1000.
+3. **The decision.** t = 1000 - score, n = the area's undergrounds.
+   - **Spread** where n x 32768 / min(provinces_count, 200) < x x 32768 / 1000, x = 20 + 20 x t / 1000 - both sides 15-bit
+     fixed by 64-bit shifts and `__alldiv`, truncating, so x runs 0.020 to 0.040: every underground not on action 1 is
+     given `CChangeUndergroundMission(province, 1)` (constructor `0x55C8D0`, call at `0x88A7A7`).
+   - **Otherwise** ready = the undergrounds whose province is on the list and whose `level_current` (`+0x24`) is at least
+     `SPAWN_PARTISAN_LIMIT` (military `+0x248`), or all of them while `g_ignore_partisan_spawn_limit` is set -
+     `CanMobilizePartisans` inlined at `0x88A4C7`. Where ready < n x t / 1000 (truncated), every one not on 2 is set to 2;
+     otherwise every one not on 0 to 0, both commands built inline (vftable `0x15C4444`, type `0x79E`).
+
+The action compared is `CMapProvince +0x394`, so a command is posted only on a change, through the session channel
+(`+0xBE8` slot 18, `+0x38` slot 6); `RunDailyUndergroundPass` carries the action out. The constants are `floorf` of .rdata
+floats (20.4999, 40.5, 100.5, 1100.5, 1500.5, 1000.4999); none is a define.
+
+**What the AI never does.** It posts no `CSpawnPartisanCommand`, `CSpawnUndergroundCommand` or `CSpawnFullRevoltCommand`:
+every construction of those, by vftable writes and constructor callers, is the province view's or the prototype
+registry's - partisans `0x6E14B5`, `0x886E51` and `CCountry_MobilizeAllUndergrounds`; spread `0x6E14D1`, `0x886E7F`; full
+revolt `0x6C1A1E` (`CPoliticsView::OnRevolt`), `0x886EAB`. Positive control: the same scan finds this function's two inline
+`CChangeUndergroundMission` writes (`0x88A60C`, `0x88A6FF`). `CCountry_CanMobilizeUndergrounds`' only caller is the politics
+view (`0x6BB6A1`), so an AI exile never uses Organized Revolt.
+
+**What looks wrong and is the bytes**: a front with no L ends the walk of the rest; units count for their lender; areas go
+by pointer; with no hostile border, t = 1000, so the AI spreads to 4% of the area's provinces (n < 8 at the cap of 200),
+waits until every one is ready and raises them all; with the occupier's side holding the fronts, t falls towards 0 -
+spreading stops at 2%, and every underground raises partisans as soon as it can. E.9's two unread items and its "Not
+settled" line are settled by this. `confirmed`.
+
 ### E.10 The bypass byte
 
 `[0x1A85599]` (`g_ignore_partisan_spawn_limit`) is written only by the console command
