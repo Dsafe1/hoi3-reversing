@@ -379,8 +379,30 @@ of `FINDINGS-airreserve.md`. `CUnit::CheckOrderAndCombat`'s step 4 (section 3) g
 unit away from its base a `CMoveOrder`, and such a unit is on its base's list with an order
 whose slot 24 is yes: *likely* that file's first reading, not shown.
 
-**Open**: `CUnit +0x94`, the byte the exchange skips a unit for - its only writers found are
-`CJoinAirOrder`'s three-argument constructor and its destructor body, both writing 1; the row's
+**`CUnit +0x94`, the byte the exchange skips a unit for, is a mark that is set and never
+cleared** (read 2026-11-21; fragment `join-mark-and-released-passengers.json`; `join_mark`).
+`CUnit::CUnit` zeroes it (`0x5B52B8`). It is written 1 in three places, each on an order's
+target: `CJoinAirOrder`'s three-argument constructor (`0x5979AE`), `CJoinAirOrder`'s destructor
+body (`0x598090`, the write at `0x5980F1`) and `CJoinFleetOrder`'s destructor body (`0x59C220`,
+`0x59C2A8`). The destructors plainly meant to clear it. It is read in two places and no other:
+this exchange (`0x5966FD`) and **the naval reserve's**, `CReserveOrder::RunDaily` (`0x59B89A`).
+Nothing saves or loads it. So:
+
+- an air unit given as the target of a join is passed over by every air reserve from then on,
+  whatever becomes of the join;
+- a fleet is marked when an order to join it **ends** - no `CJoinFleetOrder` constructor writes
+  the byte - so the fleet a join merged into is passed over by every naval reserve from then on;
+- a load clears every mark, the order made by the loader's constructor (`0x597A00`) not setting
+  it.
+
+**Both destructors write through a null pointer where the target no longer resolves**:
+`0x5980EF` `xor eax, eax` falls into `0x5980F1` `mov byte ptr [eax+0x94], 1`, and `0x59C2B6`
+into `0x59C2B8` the same - the second only where the first of its two lookups answered and the
+second did not, the first's failure skipping the write. Whether a join order is ever destroyed
+with its target gone from the database was not followed (`inferred`: `IsActive` ends the order
+the hour its target does not resolve, and the order is destroyed then).
+
+**Open**: the row's
 place on screen (made second to last in the code; how the list box orders rows was not read);
 a carrier's group given a reserve at a land airfield, which keeps its place under the fleet.
 

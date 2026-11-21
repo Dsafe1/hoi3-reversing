@@ -765,6 +765,8 @@ before. What GetMaxStrength's two flags mean was not read.
 
 **The polarity, at the function's own test.** `0x684E87` is `cmp byte ptr [ebp+0xc], 0; jne 0x684F7C`: the officer block `0x684E91`-`0x684F72` runs only where the first flag is 0, and `0x684F7C` is the first instruction past the store to `officers` (+0xC4). The second flag is tested twice, `0x685823` (a fleet's passengers) and `0x6858E3` (an air unit's), and both recursive calls (`0x68583F`, `0x685903`) hand both flags on. O and S are summed over the unit's regiments and M <= 0 does nothing, so **a unit with no sub unit is charged nothing whatever the flag**.
 
+**The second flag's clear arm lets the passengers go and nothing more** (read 2026-11-21; fragment `join-mark-and-released-passengers.json`). A fleet's (`0x685846`): each passenger is taken off the fleet's `carrying` list (`0x5D49D0`) and four fields of its `CArmy` are zeroed - `carried_by` (+0x300), `dig_in_level` (+0x1C8), +0x2E4 and +0x2E8. An air unit's (`0x685934`): off the list, and `carried_by_air` (+0x304) and +0x2E8 zeroed. No province is asked, nothing is moved, no supplies are brought and no combat is looked for; the passenger stands where the carrier stood. `SetGovernmentInExile`'s walk tests only a unit whose province has a controller (`FINDINGS-surrender.md`, C.2, step 4), so the carrier it removes is in a port or at an airfield and **no passenger is let go at sea** by it; a passenger of the exile's own is in the same walk and is removed in its own turn, one lent to the exile is set aside and sent home.
+
 **The direct callers.** `findRefs --callers 0x684E40` gives 19; its address is taken nowhere in `.text` and it is in no virtual table. Where a register is pushed, every write to it between the function's entry and the site was listed, the last is an `xor reg, reg`, and the same register is the null in the compares beside the call.
 
 | site | caller | flags | what |
@@ -796,7 +798,7 @@ Both retreat arms call `GameStrategicWarfare_TallyUnitDestroyed` first. `CUnitDe
 | site | in | what is queued |
 | --- | --- | --- |
 | `0x5B9F0C` | `CUnit::UpdateHourly` | a fleet (slot 16) in a land province, `+0x140` <= 0, slot 34 `MayStandIn` false, province `+0x330`, `+0x354` and naval base level set, with `regiments_count` 0 or `CUnit::IsFreeToAct` false; otherwise the host posts a `CMoveCommand` to the template's +0xA4 |
-| `0x5B9FE7` | `CUnit::UpdateHourly` | `combats_count` <= 0, strength summed under `[0x1A88740]`, owner tag REB |
+| `0x5B9FE7` | `CUnit::UpdateHourly` | `combats_count` <= 0, strength summed under `[0x1A88740]`, owner tag REB (the listing read 2026-11-21, `0x5B9F11`-`0x5B9FE7`: `cmp [esi+0x11c], ebx; jg`; every regiment's +0x5C summed, an empty unit's sum 0; `jge` against the static; the three tag bytes at +0x124; no test of kind) |
 | `0x5BA4C8` | `CUnit::CheckOrderAndCombat` | an air unit (slot 17) with `+0x98` null or not in its base's province, strength summed under `_ftol2_sse(floorf(1.5f))` = 1 (`0x17179AC`); else with a base and slot 26 under 1, order `0x255` home |
 | `0x5BA714` | `CUnit::CheckOrderAndCombat` | a land unit with a path, `HasEnemyLandUnitIn(next)`, no `HasCombatIn(next)`, `+0xFC` > 0, `retreat`, `HasEnemyLandUnitIn(own)`, not `HasFriendlyHoldIn(next)`; tally first |
 | `0x5CA7CB` | `CUnit::AdvanceMovement` | a land unit, next province's controller `IsEnemy`, no combat there, `+0xFC` == 0, `retreat`; tally first |
