@@ -47,7 +47,8 @@ term was not seen working. Its 0.252 used the save's laws, which the Lua changed
 
 ## 2. When a new game's Lua changes of law take effect - `SetUpCountryForNewGame_CallLaws` (VA `0x4D734B`, rva `0xD734B`)
 
-`inferred` (likely). `SetUpCountryForNewGame` calls `Laws(country)` at `0x4D734B`..`0x4D7375`. Its `CChangeLawCommand`s
+`confirmed` statically on 2026-11-21 (section 8); not watched in a running game. It stood as `inferred` (likely) until
+then. `SetUpCountryForNewGame` calls `Laws(country)` at `0x4D734B`..`0x4D7375`. Its `CChangeLawCommand`s
 go through `CCurrentGameState.Post` (rva `0x4E9BB0`): the command's copy, through `in_game_screen` slot 18, to the queue
 at `+0x38` slot 6. That is the route every command takes, the hourly tick's included (`FINDINGS-tick.md`, *The clock*),
 and the drain asks `IsValid` again before `Execute`. `Enter` runs the two first days itself (`0x65CB2E`, `0x65CC64`),
@@ -129,9 +130,83 @@ new reading. That `UpdateIC(country, 0)` comes first - VA 0x4D633D, before the t
   landless countries in the eight start saves, Estonia is the only one where the two readings differ.
 - Not explained: Italy at 1944.6.20, owning nothing, has IC 6 in the save where war economy and its technology give 7.
 
+## 7. What the two entry days ask of events, on_actions and the AI (2026-11-21)
+
+*Read by the agent `entry-days`; fragment `entry-days-events-queue.json`. Addresses are VAs.*
+
+**The events are asked from the global daily pass, on both entry days, and none can fire by mean time to happen.** `confirmed`.
+
+- **The gate.** `RunDailyPass` (`0x682C20`) calls `RunDailyEventPass` (`0x9C0A40`) at `0x683050`. The only test above it is `cmp byte [state+0xD9D], 0; jne 0x683055` at `0x682F7B` (`RunDailyPass_EventStepGate`, rva `0x282F7B`), which is tutorial_active. The call comes after the country loop (`0x682E1A`), the province loop (`0x682E4B`) and the rebel factions (`0x682E78`), and before `RunIntelRefresh` (`0x683056`) and `VictoryConditions_DailyCheck` (`0x683062`). `RunCountryDailyPass` (`0x4DA530`) has no event call.
+- **Nothing reads `in_game`.** A scan of each body for a read of `+0xDA4`, `+0xD9C` or `+0xD9D` (stores excluded: they are the dead arms of the inlined game-state accessor) gives:
+  - `RunDailyPass`: the one above.
+  - `RunSupplyAndConvoyIterations`: `0x678B43` (`+0xD9D`, the pass count).
+  - `RunMonthlyPass`: `0x683C69` (`+0xD9D`).
+  - `RunDailyEventPass`, `FireEvent`, `RunCountryDailyPass`, `RunDailyProvincePass`, `CCountry_Surrender`, `RebuildCountryEventCandidates`: none.
+  - Positive control: the same scan finds `CInGameIdler::Update`'s read of `in_game` at `0x655AB7`.
+  - `in_game` is set at `0x65D126`, after both days.
+- **The callers.** `RunDailyPass` has three, by an E8/E9 rel32 byte scan of `.text`: `0x65CB2E` (Enter, day one), `0x679157` (`RunSupplyAndConvoyIterations`, day two) and `0x68213A` (the tick).
+- **One draw a day.** `RunDailyEventPass` opens with `call Random` at `0x9C0A5E` (`RunDailyEventPass_ScopeSeedDraw`, rva `0x5C0A5E`), above every branch. The result goes to the stack scope's random_state, its copy and the seed (`[ebp-0x68]`, `[ebp-0x64]`, `[ebp-0x44]`, the scope at `ebp-0x70`). So each entry day takes one draw there and no other from the event pass.
+- **The candidate lists are empty.** `CCountry_Reset` (`0x4D2B60`) frees every node of `CCountry +0x8` and zeroes `+0x8/+0xC/+0x10` at `0x4D2E36`-`0x4D2E58` (`CCountry_Reset_ClearEventCandidates`, rva `0xD2E36`); EBX is the country, ESI zero. It runs in the constructor and over every country in `CGameState::ResetSession` (`0x67BDFC`). **This corrects the record's "only writer"**: `RebuildCountryEventCandidates` (`0x9C0050`) is the only *filler*.
+  - The fillers' callers, same byte scan: `RebuildCountryEventCandidates` from `0x68255B` and `0x683CE1`; `RebuildEventCandidatesAndDailyCaches` from `0x64C296` (`CInGameIdler::StartGame`, under `lobby_reopened`) and `0x6D8658` (`CReopenLobby::Execute`, made only by the hot-join handler at `0x6470D0`); `RunMonthlyPass` from `0x6791CE` and `0x6821C1`; `RunSupplyAndConvoyIterations` from `0x65CC64` and `0x41E0A2` (`ApplyCustomGameSettings`).
+  - So in an ordinary single-player new game nothing fills a list between the reset and the entry's own monthly pass. `likely` for "every path into a new game passes a reset": the first game of a process has the constructor's, later ones `ResetGameStateToStartDate`'s; the lobby's paths were not all walked.
+- **Day, month, hour.** The tail of `RunSupplyAndConvoyIterations` is `call RunDailyPass` (`0x679157`), `call RunMonthlyPass` (`0x6791CE`), `call RunHourlyPass` (`0x679245`), with only the inlined accessor between them (`RunSupplyAndConvoyIterations_SecondDay`, rva `0x279157`). The monthly pass rebuilds the candidates at `0x683CE1`, under `+0xD9D` clear (`0x683C69`). So January's candidates are those whose trigger held after the two days and before any queued command ran (section 8). No daily pass follows in the entry; they are first asked at the first day's turn of play.
+
+**on_actions reachable from a day are not gated.** `confirmed` for the absence of a gate.
+- `on_surrender`: `CCountry_Surrender`, from `RunCountryDailyPass` at `0x4DBE1D`; `FireEvent` at `0x4E915F`.
+- `on_encirclement`: `RunDailyProvincePass`; `FireEvent` at `0x49F122`.
+- Both go straight to `FindOnAction` / `OnAction_PickEvent` / `FireEvent`. By the record's reading of `FireEvent`, the `immediate` block runs at once, an AI country's option is posted as a `CSelectEventOptionCommand` (queued, section 8), and the local player's country gets a `CEventWindow`. `CCountry_Capitulate` runs at once.
+- *Measured*, already in `FINDINGS-laterstart.md` section 16: at 1939.9.1 China is made Japan's puppet on the first entry day.
+- `PerformCoup`'s two on_actions come only from `CPerformCoupCommand::Execute`, so not in the entry.
+
+**No AI pass runs while a new game is entered.** `confirmed`.
+- `ProcessAI` (`0x8894E0`) has four direct callers: `0x64C349` (`CInGameIdler::StartGame`), `0x6561D1` (`Update`'s once-a-process multiplayer kick), `0x66196F` (Enter) and `0x68F15A` (the `ProcessAIFunctor` body, launched by `CGameState::RunAIPass`, whose one caller is `Update` at `0x656278`).
+- Enter's loop is under `cmp byte [state+0xD9C], 0; je 0x661976` at `0x661935` (`Enter_ProcessAIOnLoadOnly`, rva `0x261935`): a loaded game only, and not in multiplayer (`0x661959`).
+- `PostExecuteDecisionCommand` (`0x998A00`) has three callers (`0x89DFEC` `ExecuteDiploDecisions`, `0x89D95D` `DoWork`, `0x60F80E` the decision screen), all behind `ProcessAI` or a click. So no decision is taken and no minister ticks during the entry.
+- The AI's first pass is the first frame's. What the entry days do call is `RunCountryDailyPass`'s own `BalanceProductionSliders` / `BalanceLendLeaseSliders`, whose commands wait on the queue.
+
+## 8. Where the queue is drained: not in the entry (2026-11-21)
+
+`confirmed` statically; not watched in a running game. This settles section 2.
+
+- **The post only queues.** `CCurrentGameState_Post` sends the clone through `in_game_screen` slot 18 (`CInGameIdler::GetSession`, `[[idler+0x1790]+0x12C]`) to `+0x38` slot 6. In single player that session is the one `CGameSetup_StartGame` makes at `0x70EBDB`-`0x70ECB6`: pushes `0, 0, 0, 0x20, 0x29A, 2, 'NoAdress', 'Launch'` to the constructor `0xA887A0`, the same shape as `'InitialSession'` at `0x62F305`, so mode 2. Its channel is `LoopbackCommandChannel`, whose `Post` (`0xB3C0A0`) serialises into the concurrent queue and executes nothing (the record's reading; its call list was looked over, not re-read).
+- **`Execute` is called in `Session::PumpCommands` (`0xA89600`) alone**, at `0xA89940` (the record's reading). The pump has a re-entrancy guard, read here: `cmp byte [session+0x234], 0; jne` at `0xA897C3` leaves before the pending list is taken, and `+0x234` is set to 1 around each `Execute` (`0xA8985C`).
+- **Its callers.** An E8/E9 rel32 byte scan of the whole of `.text` (alignment independent; positive control: it finds the 23 the record counts, and no `jmp`) gives 23 calls in 13 functions:
+
+  | calls | function |
+  | --- | --- |
+  | `0x64FBD7`, `0x64FBEE` | `0x64F850`, `CInGameIdler_PumpSessions` (new) |
+  | `0x654387`, `0x6545C5`, `0x654824` | `ProcessSessionEndRequests` |
+  | `0x608B17`, `0x608B2E` | `CBackEndIdler::Update` |
+  | `0x69BED0`, `0x69BEE7` | `CNudgeIdler` slot 1 (`0x69BE90`) |
+  | `0x6EE14B`, `0x6EE162` | `CFrontEnd::Update` |
+  | `0x70AEBC`, `0x70B536` | `CGameSetup::Update` |
+  | `0x70D290` | `CGameSetup::OnBack` |
+  | `0x6FF1BC` | `CMultiplayerMenuView::OnSessionInfo` |
+  | `0xA8A666`, `0xA8A6B5`, `0xA8A860`, `0xA8A9B1` | `0xA8A3B0`, session.cpp `REQUESTING SYNCH` |
+  | `0xAD2EE7` | `0xAD2E90`, largefile.cpp, a slot at `.rdata 0x160299C` |
+  | `0xB37984` | `0xB37530`, server.cpp, slot 2 of the mode 0 client channel `0x1607530` |
+  | `0x7CC172` | `0x7CC0B0`, a callback pushed at `0x7CB24E` |
+  | `0x7CDB2C` | `0x7CD6F0`, `HostEditBox` / `LobbySession` |
+
+  None is in Enter (`0x65A2B0`-`0x662060`), `RunSupplyAndConvoyIterations`, `RunHourlyPass`/`RunDailyPass` (`0x682630`-`0x683078`) or `RunMonthlyPass`.
+- **One level up, same scan.** `0x64F850` is called only from `0x655AEF`; `ProcessSessionEndRequests` only from `0x65676A`; `0xA8A3B0` from `0x6962DA` (the in-game lobby's connect, itself only from `UpdateTutorialAndAuxWindows`, itself only from `Update` at `0x655AF4`) and `0x6FFDFA` (`CMultiplayerMenuView_Connect`); `0x7CD6F0` from `0x7CB07B`. The rest are vftable slots or callbacks of front-end and multiplayer objects.
+- **No slot 1 call in the span.** A linear decode of Enter from its entry (7361 instructions, no resume) finds no call through a register loaded from `[reg+4]` between `0x65A928` and `0x65DA2F`, the span holding the per-country set-up (`0x65B4F2`) and both days. Positive control: the same decode of `CEU3Application::Run` finds its slot 1 call at `0xA9139E`.
+- **The first drain.** Enter is run by the run loop's screen swap (`0xA9140C`), outside any command. The first `CInGameIdler::Update` (`0x6559D0`) reaches `call 0x64F850` at `0x655AEF` with no test above it. `CInGameIdler_PumpSessions` (rva `0x24F850`, idler in ESI, bare `ret` at `0x64FC67`) joins every path at `0x64FBB1` and pumps application `+0x12C` with `0x1A857BF` = 0, then `+0x130` with it = 1. That comes before `AdvanceClock` (`0x656006`) and `RunAIPass` (`0x656278`).
+- **So**: the `Laws()` posts, a peace-time revert posted on day one, the AI's slider commands of both days and an on_action's option all run in the first frame, in posting order (the pump walks its vector forward, `0xA89827` on), after both days, the month and the hour. A law command posted on the first entry day cannot run before the second.
+
+**The residual, stated.** Two things rest on the record or on what a direct-call scan can see:
+- that `Execute` has no call site but the pump's;
+- that no callee of the entry passes reaches one of the thirteen bodies through a virtual call. The only such object alive in the entry is the `CInGameIdler` itself (the front end's views are deleted in `CFrontEnd::Leave` before Enter; a mode 2 session has no client channel).
+
+The breakpoint that would show either wrong: a logging breakpoint on `CChangeLawCommand::Execute` (`0x54EF60`) while a new game is entered, read against a count of `RunDailyPass` (`0x682C20`) entries. Every hit should come after the second.
+
+**Open**: the session's state on the first frame (`PumpCommands` switches on `[session+0x2C]` and its turn-stamp check at `0xA89CD7` was not read, so "the first frame" and not a later one is `likely`); a custom game, which fills the candidates before Enter; whether `CCountry_FillMinisterPosts` posts or applies directly.
+
+Index: `disasm.py 0x682F60 0x118`, `0x9C0A40 0x240`, `0x4D2B60 0x300`, `0x679140 0x120`, `0x683C60`, `0x64F850 0x3c0`, `0x6559D0 0x140`, `0xA89600 0x360`, `0x661900 0x90`, `0x70EB80 0x200`.
+
 ## What was not settled
 
-- Where the session drains the command queue, read off the bytes.
+- ~~Where the session drains the command queue, read off the bytes.~~ Section 8.
 - What runs `Laws()` more than once (`FINDINGS-government.md` E.9).
 - Whether `CCountry_FillMinisterPosts`'s `CChangeMinisterCommand`s ("on the country's channel") also wait on the queue:
   the shares and Brazil say the filled ministers are absent at set-up; the money and officers of countries that do not

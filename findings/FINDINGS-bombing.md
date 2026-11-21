@@ -600,6 +600,33 @@ And three technology figures the record had under names of our own are, by
 **`combat_efficiency`** - the one effect of the `radio` technology beside its `encryption` -
 and `+0xC0` **`radar_impact`**.
 
+## 13. Which level each rule reads
+
+Read 2026-11-21, for the rewrite's supply rules. `CProvinceBuilding +0x20` (`level_max`) is the level **built** and `+0x24` (`level_current`) the level **working**, both in thousandths. That is fixed by the writers and not by position: `CSubUnit::BombProvince` reads `[esi+0x20]` and does `sub [esi+0x24], edx`, floors it at 0 and sets `+0x28` (`0x5604B9`-`0x560551`); `RunDailyProvincePass` does `add [eax+0x24], edx` and caps it at `[eax+0x20]` (`0x49ED17`-`0x49ED22`). Both reach the object as `province->+0x310[definition->+0x54]`. Nothing in either writes `+0x20`.
+
+| rule | instruction | field | how |
+| --- | --- | --- | --- |
+| a province is a port (`COwnerArea::RefreshBases`) | `cmp [ecx+0x20], 0; jle` `0x47E75B` | built | above 0, with an owner (`+0x330`) and a `CPort` (`+0x354`) |
+| order of an area's ports (`PortList_InsertByLevel` -> `CMapProvince::UsableNavalBaseLevel`) | `mov ecx, [eax+0x24]` `0x4A7EF0` | **working** | the whole thousandths figure, fraction kept; compared `cmp [eax], ecx; jge` at `0x481ADB` |
+| an area's air bases, membership and order | `[eax+0x20]` / 1000 at `0x47E774`, `0x481BAE`, `0x481BCA` | built | whole levels |
+| area not landlocked / may hold a depot (`COwnerArea::RefreshDepotFlags`) | `cmp [edx+0x20], 0; jg` `0x47EC9D`; industry `mov ecx, [eax+0x20]` `0x47ECE5` | built | above 0 (above the zero static `0x1A86A14`) |
+| depot score, naval base term (`CSupplyGroup::PickDepot`) | `add eax, [edx+0x20]` `0x480CC7`; `mov ecx, [eax+0x20]` `0x480D3A` | built | whole figure, 1000 a level |
+| depot score, `MaxInfrastructure` (`CMapProvince +0x5C`) | made from `[building+0x20]` at `0x49613E` (`CProvince::LoadKey`) and `0x4B7FD1` (`CProvinceBuilding_OnLevelChanged`); `SetProvinceBuildingLevel` sets both levels to one figure | built | x the building's `infrastructure` value / 1000, or x 1000 / 10000 in `OnLevelChanged` |
+| a supply convoy's sending harbour (`CCountry::MaintainSupplyConvoys`) | `cmp [eax+0x20], 0; jle` `0x4FE2F0` | built | above 0, with owner and `CPort` |
+| a resource convoy's two ends (`CCountry::MaintainResourceConvoys`) | `cmp [eax+0x20], 0; jle` `0x4FE980`, `0x4FE9AA` (and `0x4FEBDC`) | built | the same |
+| harbour capacity (`NavalBaseCapacity`) | `mov ecx, [ecx+0x24]` `0x4A762A` | **working** | fraction kept, x `NAVAL_BASE_EFFICIENCY` / 1000, then the modifiers |
+| transports wanted (`CConvoy::GetDesiredTransports`) | `mov eax, [edx+0x20]` `0x4C73A7` | built | / 10 |
+| route cost beside an enemy, naval base (`FindConvoyPath`) | `cmp [eax+0x20], 0` `0x5A2301`; `mov eax, [eax+0x20]` `0x5A230C` | built | 13.000 + 2 x it; 8.000 where it is 0 |
+| route cost beside an enemy, air base (`FindConvoyPath`) | `cmp [eax+0x20], 0` `0x5A233B`; `mov eax, [eax+0x24]` `0x5A2341` | built gates, **working** counts | + 5.000 + 2 x the working level, fraction kept |
+
+So: **the order of an area's harbours is by the working level; where a depot may be and which province it is are by the built level throughout; and a convoy's harbours are chosen by distance and list order, with every "is this a port" test on the built level.** `COwnerArea::NearestPortTo` and the far-end loop of `MaintainSupplyConvoys` read no building level themselves; the level reaches them only through the list's order.
+
+**The harbour order is a snapshot.** `UsableNavalBaseLevel` is called only from `PortList_InsertByLevel`, and that only from `RefreshBases` (`0x47E766`). `findRefs.py --callers` gives `RefreshBases` eleven direct calls: `ApplyCustomGameSettings` (`0x41E011`), `COwnerArea::Flood` (`0x47D4C5`), `AddProvince` (`0x47EA65`, `0x47EA7A`), `RemoveProvince` (`0x47EABC`), an unrecorded area routine at `0x47ED30` (`0x47F369`; its one caller is `UpdateOwnerAreaOfProvince`), `Absorb` (`0x47F524`), `UpdateOwnerAreaOfProvince` (`0x47F94B`, `0x47FC01`, `0x47FD6F`) and `CBuildingDeployment::DeployAt` (`0x57E70E`). None is in `BombProvince` (`0x55FF40`-`0x560600`) or `RunDailyProvincePass`. So the ports are sorted by the working level as it stood when the area's provinces last changed, or when a province got its first naval base, and a bombing or a repair after that does not move a port in the list. The positive control for the search is `DeployAt`'s call, which `FINDINGS-buildingqueue.md` already has. The function takes its receiver in EDI and sits in no table, so an indirect call is not expected, but none was searched for.
+
+**Two wordings corrected.** `COwnerArea +0x68`/`+0x69` and `FINDINGS-supplynetwork.md` section 2 say "a working port"; the test is the built level, so a port bombed to nothing still keeps its area from being landlocked and still lets it hold a depot. And `FINDINGS-supplyconvoys.md` section 3's "5.000 + 2 x its air base's level" is the **working** level behind a test of the built one, where the naval base's term beside it is the built level for both.
+
+**Open**: whether a load re-sorts the ports (`RefreshBases` runs as areas are built, so a loaded game's order follows the saved working levels, and a game reloaded after a port was bombed could order two harbours otherwise than the one that was not); the routine at `0x47ED30`, unread.
+
 ## Corrections to the record
 
 1. **`CBomberCombatant::FireUnit`'s entry** had "a 10% chance to cut the second by ten". The

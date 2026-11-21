@@ -247,11 +247,98 @@ A route is therefore inactive on any day it cannot run and active again on the f
 | cancelled by an AI | Lua -> CEU3AI::EvaluateCancelTrades (rva 0x49B810) -> PostTradeRouteCancel (rva 0x49BC80): **actor = the route's `from`, whoever asked** | the same |
 | war between the two | SetPairWar (rva 0x648790): every route of the pair deactivated, unlinked, deleted | none |
 | embargo | CEmbargoAction::Apply: every route of the pair, slot 11, unlink, delete (agreements C.6) | the embargo's own messages |
+| annexation | AnnexCountry (rva 0xE7B00), for every other country: every route of the pair - slot 11, unlink, delete (A.9a) | none |
+| government in exile | SetGovernmentInExile (rva 0x102BC0), where the acting capital is then somebody else's: every route of the exile (FINDINGS-surrender.md C.2 step 8) | none |
 | convoy needed and missing | RunDailyTradeRoutes' end-of-call list | none |
 | expiry | never: CTradeRoute's slot 6 is ReturnFalse, and ExpireRelations does not look at trade | - |
 | inactivity | never ends a route | - |
 
 `CEU3AI::EvaluateCancelTrades(amount, good)`: the engine's own cancellation logic, reached only through Lua. Over the game state's countries in order, then each pair's route list, it takes v = what we hand over of the good. Every route with 0 < v <= the remaining amount is cancelled, and v is subtracted. Then, if anything remains, the smallest route with v > the remaining amount is cancelled (first of equals), and the remainder becomes 0. It returns the remainder.
+
+### A.9a When a country ceases to exist (read 2026-11-21)
+
+Fragment `trade-route-country-ends.json`.
+
+**Annexation ends every route of the annexed country, silently.** `AnnexCountry` (0x4E7B00, rva 0xE7B00) walks
+every other country c - the annexer included - and for each, in this order: the war, c's spy level, the alliance
+(+0x14), the dependency (+0x18), the guarantee (+0x1C), threat, **the trade routes**, `CDiplomacyStatus::Reset`.
+The trade loop is 0x4E8D33-0x4E8E06:
+
+    node = c->diplomacy[annexed]->trade_routes (+0x60)
+    while node: route = node->item; node = node->next          ; next taken first, 0x4E8D59
+        route->slot 11                                           ; CTradeRoute::Deactivate
+        CList_RemoveNode(gameState +0xB2C, the route's node)     ; the relation list
+        route->slot 0 (1)                                        ; delete
+
+- Deactivate comes **before** the unlink here; the three pacts above it are unlinked first and deactivated second.
+- `CTradeRoute::Deactivate` (0xA4D400) takes the route off `first->diplomacy[second]` **and**
+  `second->diplomacy[first]`, so one pass over c's list ends the route for both, where the annexed sells and where it
+  buys. Its only calls are `CList_RemoveNode` twice and `FindPersistentById`; where the route has a convoy it writes
+  `is_trade (+0xA0) = 0` on it and nothing else.
+- Slot 0 is `CTradeRoute::ScalarDeletingDestructor` (0xA4C4C0) over `CTradeRoute_Destroy` (0x805100, the route in
+  ESI): the `inactive_reason` string and the two goods vectors freed. Nothing of the game.
+- **No message, no relation change, nothing returned.** `ANNEX` was posted before any of it (FINDINGS-surrender.md A.3).
+- A route with an enemy of the annexed was already gone: `SetPairWar` ends them when the war is made.
+- `CDiplomacyStatus::Reset`, which follows, would delete the routes too and finds none.
+
+**The convoy.** Nothing in `AnnexCountry` touches a convoy. The demoted convoy stays on its owner's list - the
+owner is the buyer (A.7) - until that owner's next `RunCountryDailyPass`. The convoy loop there (0x4DAB30-0x4DAE7D)
+has no test of owned provinces in front of it - the gate at 0x4DB41D is around the economy block only - and
+`RunDailyPass` runs the pass for every country with `in_scenario`, so **a landless or annexed owner looks at its
+convoys too**. For a convoy that is neither trade nor lend-lease:
+
+- supplies or fuel in the mask (mask[0], mask[1]): flagged unless the end's controller is the owner (0x4DAC86);
+- neither: flagged unless the start's controller is the owner or a country whose `overlord_id` is the owner (0x4DACB7);
+- then the war and `REB` tests on both ends (0x4DACFA);
+- then 0x4DADC6: `!is_trade && mask[2] != 0` - **money in the mask - removes it whatever the flag says**.
+
+Removal (0x4DADE2-0x4DAE76): the node off `convoys (+0xA0)`, `convoys_changed = 1`,
+`Transports (+0xB0) += convoy.transports (+0x98)`, `Escorts (+0xB4) += convoy.escorts (+0x9C)`, the convoy deleted
+through slot 0. **So the ships go back to the owner's free pool** - the dead country's own, where it was the buyer.
+
+*Inferred, not traced:* the same loop offers a convoy that is not trade to `CConvoy::RunDelivery` first (0x4DAB57-
+0x4DAB78), so the demoted convoy stands before the delivery test once on the day it is removed. `IsRouteUsable`'s
+arm for a plain convoy (0x4C7AA0-0x4C7B1E) needs each end's controller to be the owner or the owner's puppet, which a
+cancelled route between two independent countries never meets and a route whose buyer annexed the seller does. What
+`RunDelivery` then moves under a mask of money and one resource was not followed.
+
+**A country that owns nothing and was not annexed keeps its routes.** A scan of every call through slot 11 with a
+disp8 load of +0x60 in the 0x180 bytes before it and the relation list (+0xB2C / +0xB24) within 0x200 bytes finds
+six sites in five functions: `AnnexCountry` (0x4E8D56), `SetGovernmentInExile` (0x503087), `CEmbargoAction::Apply`
+(0xA2F3F0, 0xA2F3FB), `CDiplomacyStatus::Reset` (0xA4804F) and `SetPairWar` (0xA48896). Those are all five
+list-walking enders the record already held, which is the control; `CTradeAction::Apply`'s cancel arm and
+`RunDailyTradeRoutes`' end-of-call list do not walk a status's list and are outside it by construction. The scan
+cannot see a walker that loads +0x60 as a disp32, or further than 0x180 bytes before its call, or that never touches
+the relation list. Within that: `CMapProvince::ChangeOwner`, which takes a country that owns nothing out of its
+faction, does nothing about its routes, and neither does `RemoveLandlessCountriesFromWars`.
+
+**And the daily pass does not notice.** `CCountry::RunDailyTradeRoutes` reads nobody's `owned_province_count
+(+0xCF8)`: a search of the whole body finds none, where the same search finds the caller's gate at 0x4DB41D. Its
+only tests of the other country are the `REB` tag and the list's count (0x4FEF39-0x4FEF7B), and the partner's
+stockpile is `GetActingCapitalLocation(partner)->pool`, or `pool_in_exile`, whatever the partner owns
+(0x4FF2F4-0x4FF336). So:
+
+- the landless country is `first`: its own call never runs (the gate), nothing moves, and `inactive` keeps its last
+  value - the route is neither ended nor marked;
+- the landless country is `second`: the exchange runs against the pool of the province its acting capital names,
+  whoever owns it now, and the route is made inactive as TRADE_INACTIVE_NO_RES on a day that pool cannot pay -
+  **this, and not annexation, is the case that is left to go inactive for want of goods**;
+- the convoy steps at the head of the loop run from the living side as ever: a convoy gone and needed destroys the
+  route (A.8 step 1), and the daily look takes a trade convoy whose far harbour has passed to a country the owner
+  has no such route with (A.7).
+
+The shipped `ai_trade.lua` cancels a route of its own that `IsInactive()` and `HasTradeGoneStale` (a fortnight,
+FINDINGS-trade2.md section 1) - an ordinary cancellation with its messages and relation cost - so an AI partner
+clears the second case in time and a player's route stays.
+
+**Government in exile** ends the exile's routes the same silent way where its government has moved into another
+country's land (FINDINGS-surrender.md C.2 step 8); it is the third of the three "country ends" paths and was already
+read.
+
+**Not settled:** what the one delivery of a demoted convoy carries where both harbours are the owner's; the convoy
+of a route with no money in it (A.13); which pool a landless country's acting capital names after
+`UpdateActingCapital` has stopped running for it (FINDINGS-surrender.md D.5 - it runs only for a country that owns a
+province), read here only as "the province +0xE24 names".
 
 ### A.10 The AI's side
 
@@ -288,7 +375,7 @@ A route is therefore inactive on any day it cannot run and active again on the f
 ### A.13 What could not be settled
 
 - **Whether a trade convoy really reaches DistributeConvoyShips' IDLE test.** Read from the shared resource/trade branch at 0x4FD924-0x4FD95F, not from a trace through a trade convoy. The 2 of 73 trade convoys with no transports in `Germany1936_04_20_03` are consistent with it but were not identified.
-- **What happens to a route when either party ceases to exist (annexation).** No path that ends routes on annexation was found or looked for.
+- ~~**What happens to a route when either party ceases to exist (annexation).** No path that ends routes on annexation was found or looked for.~~ *Settled 2026-11-21, A.9a.*
 - **A free-trade (both-rule) route.** Its money stays 0 and its convoy mask has no money. When such a route is cancelled, the daily convoy look's money test does not remove the demoted convoy, and it was not followed further.
 - **`OnResetButton` and `HasTooltip`.** The meaning of slider +0x388 (start value) and of the dialog's slot 2 are inferred from shape.
 - **The production screen's trade list** (0x803C70, 0x803FD0) was read only for the inactive tooltip (TRADE_IS_INACTIVE plus the reason) and the PW_IMPORTING / PW_EXPORTING keys.

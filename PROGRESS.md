@@ -268,7 +268,7 @@ These carry a game in progress. Their `LoadKey` is the grammar of a save block.
 | `CRebaseAirOrder` | `CAirOrder` |  |  |  | 7 |  | 1 | RTTI |  |
 | `CRebaseOrder` | `CNavalOrder` |  |  |  | 7 |  | 63 | keys |  |
 | `CRebaseToCarrierMission` | `CAirOrder` |  | 3 | 1/1 | 9 |  |  | placed |  |
-| `CRebelFaction` | `CReferenceObject` | 0xA4 | 21 | 8/10 | 4 | CRebelFaction.hpp | 1 | read |  |
+| `CRebelFaction` | `CReferenceObject` | 0xA4 | 21 | 8/10 | 5 | CRebelFaction.hpp | 1 | read |  |
 | `CReferenceObject` | `CPersistent` |  |  |  | 3 |  | 4,725 | keys |  |
 | `CRegiment` | `CSubUnit` | 0xD8 | 1 | 8/13 | 4 | CRegiment.hpp | 27,277 | part |  |
 | `CRegion` | `CPersistent` `H::__CArray` |  | 7 + 2 lua |  | 1 |  | 2,308 | read |  |
@@ -304,7 +304,7 @@ These carry a game in progress. Their `LoadKey` is the grammar of a save block.
 | `CTheatre` | `CReferenceObject` |  | 25 + 1 lua | 4/7 | 6 | CTheatre.hpp | 99 | read |  |
 | `CTimedModifier` | `CPersistent` |  |  | 2/2 | 2 |  | 6,176 | placed |  |
 | `CTradeAction` | `CDiplomaticAction` |  | 1 + 1 lua |  | 18 |  | 2,354 | keys |  |
-| `CTradeRoute` | `CRelation` |  | 15 + 4 lua | 2/5 | 16 |  | 3,707 | read |  |
+| `CTradeRoute` | `CRelation` |  | 15 + 4 lua | 2/5 | 17 |  | 3,707 | read |  |
 | `CTraitGainTracker` | `CPersistent` |  | 4 |  | 6 | CTrait.hpp | 24,137 | keys |  |
 | `CTransportSuppliesOrder` | `CAirOrder` |  | 2 | 2/2 | 10 |  |  | placed |  |
 | `CUndeclaredWar` | `CPersistent` |  | 9 |  | 6 | CWar.hpp | 1 | read | **read**: the save's record of a war nobody declared |

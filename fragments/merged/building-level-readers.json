@@ -1,0 +1,100 @@
+{
+ "agent": "building-level-readers",
+ "question": "Which of a province building's two levels - built (+0x20) or working (+0x24) - do the order of an area's harbours, the depot's choice and a convoy's choice of harbour read?",
+ "source": "reversing/findings/FINDINGS-bombing.md",
+ "addresses": [
+  {
+   "rva": "0x1A1F50",
+   "kind": "function",
+   "name": "FindConvoyPath",
+   "signature": "bool __stdcall FindConvoyPath(CMapProvince* from, CMapProvince* to, CList<int>* out, CCountryTag* owner)",
+   "no_signature": null,
+   "comment": "**A convoy's route**: a best-first search over provinces with a CDynamicHeap<CProvincePathNode> of { province, f, g, parent }. From the popped province each edge not of kind 3 is tried in order; the province across must be the goal, or sea that is not landlocked and is simulated, not closed to the start's controller (WaterIsClosed) and not yet visited. The step costs the edge's distance - five times that where the popped province saw a convoy attacked within five days, and 8, or 13 + twice its naval base's maximum level, plus 5 + twice its air base's level, times that where the popped province has a neighbour held by an enemy of the owner (CMapProvince::HasEnemyNeighbour). f = g + 1.25 x the whole-pixel straight line to the goal. **A province is marked visited when first reached**, so a cheaper way found later does not replace the first. The out list comes back without the start. See reversing/findings/FINDINGS-supplyconvoys.md, section 3.\n\n**Which level, 2026-11-21.** The two bases are not read alike. The naval base: `cmp [naval_base+0x20], 0` (VA 0x5A2301) and then `mov eax, [naval_base+0x20]` (0x5A230C) - level_max, the level built, x 2000 / 1000 + 13000 (0x32C8). The air base: `cmp [air_base+0x20], 0` (0x5A233B) gates on the level built, but what is doubled is `mov eax, [air_base+0x24]` (0x5A2341) - level_current, the level working, fraction and all - + 5000 (0x1388). So a bombed air base makes the water beside it cheaper for a convoy and a bombed naval base does not. See reversing/findings/FINDINGS-bombing.md, section 13.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-supplyconvoys.md",
+   "revises": "comment only: 'its air base's level' did not say which of the two levels; it is level_current gated on level_max > 0, where the naval base's term is level_max throughout",
+   "evidence": "Decoded from the entry 0x5A1F50: 0x5A22FB-0x5A232C and 0x5A2332-0x5A2366. Wrong if +0x24 of a CProvinceBuilding is not the level bombing lowers - CSubUnit::BombProvince's `sub [esi+0x24], edx` at 0x560535 and the daily repair's `add [eax+0x24], edx` capped at [eax+0x20] at 0x49ED17-0x49ED22 say it is."
+  },
+  {
+   "rva": "0x7E6D0",
+   "kind": "function",
+   "name": "COwnerArea::RefreshBases",
+   "signature": "void __stdcall COwnerArea::RefreshBases(COwnerArea* area@EDI)",
+   "no_signature": null,
+   "comment": "Empties the area's port list (+0x48) and air base list (+0x58) and fills them again from its provinces: a **port** is a province with an owner, a CPort at +0x354 and a naval base whose +0x20 is above 0; an air base one whose air base's +0x20 is 1000 or more. Called after every change to the area's provinces. The name is ours. See reversing/findings/FINDINGS-supplynetwork.md, section 2.\n\n**Which level, 2026-11-21.** Whether a province is a port at all is the naval base's level_max (+0x20, `cmp [ecx+0x20], 0; jle` at VA 0x47E75B) - the level built, so a naval base bombed to nothing is still a port. Where it stands in the list is CMapProvince::UsableNavalBaseLevel, the level working (+0x24) in thousandths with its fraction, **as it stood when this ran**: the eleven direct calls of this function are in ApplyCustomGameSettings, COwnerArea::Flood, AddProvince (two), RemoveProvince, Absorb, the unrecorded area routine at 0x47ED30 (called once, from UpdateOwnerAreaOfProvince), UpdateOwnerAreaOfProvince (three) and CBuildingDeployment::DeployAt - none in CSubUnit::BombProvince and none in RunDailyProvincePass, so neither a bombing nor the day's repair re-sorts the ports. The air base list is by level_max in whole levels both for membership and for order (0x47E774, 0x481BAE/0x481BCA). See reversing/findings/FINDINGS-bombing.md, section 13.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-supplynetwork.md",
+   "revises": "comment only: adds which level each test reads and that the port order is a snapshot taken at the rebuild",
+   "evidence": "0x47E73B-0x47E799 decoded from the entry; findRefs.py --callers 0x47E6D0 gives 11 direct calls, the positive control being DeployAt's at 0x57E70E which FINDINGS-buildingqueue.md already has. Wrong if something reaches the function indirectly - it takes its receiver in EDI and sits in no table."
+  },
+  {
+   "rva": "0x7EC00",
+   "kind": "function",
+   "name": "COwnerArea::RefreshDepotFlags",
+   "signature": "void __stdcall COwnerArea::RefreshDepotFlags(COwnerArea* area)",
+   "no_signature": null,
+   "comment": "**Writes the area's two flags.** The word at +0x68 is set to 1 - landlocked, may hold no depot - and the provinces are gone through: the first that is a port (an owner, a CPort, a naval base above 0) ends it with landlocked 0 and may_hold_depot 1; before that, a province with industry above the static at 0x1A86A14, in an area that is the area of the acting capital of the province's controller, sets may_hold_depot. The name is ours. See reversing/findings/FINDINGS-supplynetwork.md, section 2.\n\n**Which level, 2026-11-21.** Both tests are on level_max (+0x20), the level built: the naval base's at VA 0x47EC9D (`cmp [edx+0x20], 0; jg`) and the industry's at 0x47ECE5 (`mov ecx, [eax+0x20]; cmp ecx, [0x1A86A14]`). Bombing, which moves only +0x24, changes neither flag. See reversing/findings/FINDINGS-bombing.md, section 13.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-supplynetwork.md",
+   "revises": "comment only: says the naval base and industry tests read level_max, not the working level",
+   "evidence": "0x47EC80-0x47ECF0 decoded from the entry 0x47EC00. Wrong if either displacement were 0x24."
+  },
+  {
+   "rva": "0x80C00",
+   "kind": "function",
+   "name": "CSupplyGroup::PickDepot",
+   "signature": "void __stdcall CSupplyGroup::PickDepot(CSupplyGroup* group)",
+   "no_signature": null,
+   "comment": "**Picks the group's depot.** Zeroes +0x10 and stops unless the group has more than one area or its one area's may_hold_depot is 1. Otherwise every province of every area is scored and the best kept, strictly: MaxInfrastructure, plus the province's naval base level where its area is not its owner's home, plus the same two terms for every province of its near list (+0x14C) that is in an area of this group - the naval base level being the scored province's own each time - all divided by the list's length plus one; then 2000 for the acting capital of its controller, 1000000 more where the controller is no subject, and 10000000 more where it is the first member of its faction. The id goes to +0x10 and, where it is not 0, into supply_depot_id of every province of the group. The name is ours. See reversing/findings/FINDINGS-supplynetwork.md, section 4.\n\n**Which level, 2026-11-21.** Every building figure in the score is the level built. The naval base term is `add eax, [naval_base+0x20]` (VA 0x480CC1-0x480CC7, and again 0x480D34-0x480D3D inside the near list's loop) - level_max whole, 1000 a level. MaxInfrastructure (+0x5C) is itself made from the infrastructure building's level_max by all three of its computing writers (CProvince::LoadKey 0x49613E, SetProvinceBuildingLevel, CProvinceBuilding_OnLevelChanged 0x4B7FD1) and by nothing that a bombing or a repair calls. So a bombing never moves a depot. See reversing/findings/FINDINGS-bombing.md, section 13.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-supplynetwork.md",
+   "revises": "comment only: says the naval base level is level_max and that MaxInfrastructure follows level_max too",
+   "evidence": "0x480CB0-0x480D4E decoded from the entry 0x480C00; the +0x5C writers at 0x49613E (`mov eax, [edx+0x20]`) and 0x4B7FD1 (`mov eax, [ecx+0x20]`) decoded from 0x495880 and 0x4B7FA0. Wrong if a sixth writer of CMapProvince +0x5C exists that reads +0x24; the record's five were confirmed live on 2026-10-02."
+  }
+ ],
+ "struct_fields": [
+  {
+   "struct": "CProvinceBuilding",
+   "offset": "0x20",
+   "name": "level_max",
+   "type": "int",
+   "comment": "**The level built**, in thousandths, 1000 a level. Bombing never writes it; the day's repair reads it as the ceiling of +0x24 (`mov edx, [eax+0x20]; cmp [eax+0x24], edx` at VA 0x49ED1A). The tests of whether a province has a port, an air base or industry at all read this one, and so do the depot's score, MaxInfrastructure and CConvoy::GetDesiredTransports. See reversing/findings/FINDINGS-bombing.md, section 13.",
+   "source": "reversing/findings/FINDINGS-bombing.md",
+   "revises": "comment only: was 'maximum level x1000'; now says which rules read it and what fixes it as the built level",
+   "evidence": "The repair at 0x49ED0C-0x49ED2B and the bombing at 0x5604B9-0x560551 decoded from their entries: +0x20 is only ever read in both. Wrong if a bombing wrote +0x20."
+  },
+  {
+   "struct": "CProvinceBuilding",
+   "offset": "0x24",
+   "name": "level_current",
+   "type": "int",
+   "comment": "**The level working now**, in thousandths and kept with its fraction. CSubUnit::BombProvince takes from it (`sub [esi+0x24], edx`, VA 0x560535, not below nothing) and the day's repair adds to it up to +0x20 (0x49ED17-0x49ED22); each then writes `changed` (+0x28). Read by NavalBaseCapacity, by CMapProvince::UsableNavalBaseLevel - the order of an area's ports - and for the air base's term of a convoy route's cost. See reversing/findings/FINDINGS-bombing.md, section 13.",
+   "source": "reversing/findings/FINDINGS-bombing.md",
+   "revises": "comment only: was 'current level x1000'; now cites the two writers that make it the working level",
+   "evidence": "The same two decodes. Wrong if the store at 0x560535 or 0x49ED17 addressed another object - esi/eax come from province->+0x310[definition->+0x54] in both."
+  },
+  {
+   "struct": "COwnerArea",
+   "offset": "0x68",
+   "name": "landlocked",
+   "type": "bool",
+   "comment": "No province of the area has a working port. Written by COwnerArea::RefreshDepotFlags. CSupplyGroup::Collect takes a landlocked area into a group of a country its controller may operate in; RunDailyProvincePass reads it on the first day a province is out of supply. See reversing/findings/FINDINGS-supplynetwork.md, section 2. **'Working' is too strong**: the test is the naval base's level_max (+0x20) above 0, so a port bombed to nothing still counts (reversing/findings/FINDINGS-bombing.md, section 13).",
+   "source": "reversing/findings/FINDINGS-supplynetwork.md",
+   "revises": "comment only: 'a working port' is a port by the level built, not the level working",
+   "evidence": "COwnerArea::RefreshDepotFlags, `cmp [edx+0x20], 0; jg` at VA 0x47EC9D. Wrong if that displacement were 0x24."
+  },
+  {
+   "struct": "COwnerArea",
+   "offset": "0x69",
+   "name": "may_hold_depot",
+   "type": "bool",
+   "comment": "**The area may hold a depot of its own**: it has a working port, or it is the area of its controller's acting capital and has industry. Written by COwnerArea::RefreshDepotFlags; read by CSupplyGroup::PickDepot, CProvince::UpdateSupplyDepot and CCountry::FindSupplyDepot. See reversing/findings/FINDINGS-supplynetwork.md, section 2. **'Working' is too strong**: the port test is the naval base's level_max (+0x20) above 0 and the industry test the industry's level_max, so bombing changes neither (reversing/findings/FINDINGS-bombing.md, section 13).",
+   "source": "reversing/findings/FINDINGS-supplynetwork.md",
+   "revises": "comment only: 'a working port' and 'has industry' are both by the level built",
+   "evidence": "COwnerArea::RefreshDepotFlags, 0x47EC9D and 0x47ECE5. Wrong if either displacement were 0x24."
+  }
+ ],
+ "frontier": [
+  "0x7ED30"
+ ]
+}

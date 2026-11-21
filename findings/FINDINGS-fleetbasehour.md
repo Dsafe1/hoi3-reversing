@@ -62,3 +62,62 @@ tooltip, which shows it as `RADAR_EFFICIENCY_TECH` (`FINDINGS-techtext.md`). So 
 loaded and shown and, as far as a static search can say, does nothing. *Not excluded*: a read through a pointer copied
 off `+0xDF8` across a call, which the chain search does not follow; a data breakpoint on a country's `+0xDF8 -> +0x34`
 in the running game would settle it.
+
+## 5. The air unit's base check, whole (confirmed)
+
+`CAir::CheckBase` (rva `0x1D0E20`) is `0x5D0E20` to one bare `ret` at `0x5D0ECC`, 43 instructions, three `int3` and the
+next function at `0x5D0ED0`. `vtable.py --holding` answers CAir slot 18 alone and `findRefs.py --callers` no direct call.
+Read on 2026-11-21, static.
+
+    0x5D0E29  cmp [ecx+0x98], 0 ; jne exit                  ; a unit with a base: nothing
+    0x5D0E43  country = [g_CCountryDataBase +0x16C][unit +0x128]
+    0x5D0E5C  node = country +0xD70                          ; AirBases, from the head
+    0x5D0E62  best = 0x5F5DD18                               ; 99,999,000, an immediate
+    0x5D0E71  node == 0: exit
+    0x5D0E73  from = unit +0x130 -> +0xD0                    ; the province it is in, its id
+    loop:
+    0x5D0E88  province = [node], node = [node+8]
+    0x5D0E98  d = CMap::DistanceBetweenProvinces(province +0xD0 in EAX, from in EDX, g_CMap) * 1000
+    0x5D0EA3  cmp d, best ; jge next                         ; strictly nearer
+    0x5D0EA7  candidate = province +0x54 ; best = d          ; the province's air base object
+    0x5D0EB4  candidate == 0: exit
+    0x5D0EC1  CUnit::SetBase(unit in EDI, candidate)
+
+So it does one thing: **a unit with no base is given the nearest, in a straight line from where it is, of its own
+country's air bases; the first of equals in the list wins; and with none it is left as it is.** There is no test of who
+holds a base the unit has, none of a base's level, none of the unit's order, and no removal. The store at `0x5D0E4F` of
+the unit's `+0x124` into a local is dead - the local is overwritten at `0x5D0E7F` before it is read.
+
+**The list and its order.** `CCountry::RebuildNeighbours` (`0x4E21E0`) fills `AirBases` in the same walk of
+`ControlledProvinces` (`+0xD00`) that fills `NavalBases`: at `0x4E2FC2`, `province +0x304 -> +0x20 > 0` (the air base's
+level_max), a 0x10-byte node appended at the tail (`+0xD74`, count `+0xD78`), to `0x4E3014`. So the list is the
+controlled provinces with an air base built to any level, working or not, in `ControlledProvinces`' order. The only
+other stores to `+0xD70` are the constructor's zero and the free at `0x4CACF9`-`0x4CAD27`.
+
+**Against `CNavy::CheckBase`** (section 2 and the record):
+
+| | fleet | air unit |
+| --- | --- | --- |
+| acts when | no base, or its base held by an enemy | no base only |
+| measure | `CMapProvince::NavalDistanceTo` | `CMap::DistanceBetweenProvinces` x 1000 |
+| lists | the country's NavalBases, then each faction member's | the country's AirBases only |
+| best starts at | 999,999,000; 1,410,000,920 for the faction walk | 99,999,000 |
+| with none | queued for removal where the country owns no port | nothing |
+| comparison | strictly below, first of equals | the same |
+
+The faction's bases are tried for an air unit elsewhere, in `Province_SetController`, when its base changes hands
+(already recorded): a unit that was moving or fighting then and had no candidate is the one left with `+0x98 = 0`, and
+this check gives it a base of its own country's at the end of its hour.
+
+**Callers**, all through slot 18: `CUnit::CheckOrderAndCombat`'s last step (`0x5BAC22`, section 1), `CUnit::AfterLoad`
+(`0x5B815C`), `CGameState::DisposeSubUnit` (`0x684DB9`) and `CGameState::RemoveUnit` (`0x685157`). The last two are the
+letting go of a carrier's air groups: `+0x98 = 0` (`0x684D5C`, `0x6850FA`), a fresh null order, the call, then
+`CUnit::EnterProvince(unit +0x130)`. *How they were found*: `slotcalls.py 18` gives 1512 candidate sites of
+`[reg + 0x48]`, nearly all other classes' slot 18; filtered to calls that push nothing and whose result is not read,
+these four are the ones on a unit, and the two in CGameState are the only functions of the 740 that store 0 to
+`[reg + 0x98]` before such a call. A filter, not a proof: one site (`0x6E8D25`, in a function `functionStart` cannot
+place, in the province view's code) was not read.
+
+**Open**: the order of `ControlledProvinces` after play, which decides ties - province-number order on a new game, a
+tail append on a gained province, and a rebuild after a load, so a tie could fall otherwise after a save and load
+(inferred from the record's comments, not read).

@@ -758,3 +758,81 @@ even, LeaveParent of the unit and of each child, unlinked, `CCountry::AddUnit(ca
 (+0x5C), at `0x9B5AF8`, is min(slot 12 `GetMaxStrength`(1, 0), `GetMaxStrength`(0, 0)) floored at nought, and
 `strength_ceiling` (+0x30) is raised to it; organisation from `GetMaxOrganisation`(1, 0) (`0x9B5B0C`), `home` (+0x64) set just
 before. What GetMaxStrength's two flags mean was not read.
+
+### 3.12 Who removes a unit, and with which flags
+
+*Read 2026-11-21; fragment `removeunit-caller-flags.json`. Addresses are VAs. Flags are written (keepOfficers, withPassengers), the second and third stack arguments of `CGameState::RemoveUnit` (`0x684E40`).*
+
+**The polarity, at the function's own test.** `0x684E87` is `cmp byte ptr [ebp+0xc], 0; jne 0x684F7C`: the officer block `0x684E91`-`0x684F72` runs only where the first flag is 0, and `0x684F7C` is the first instruction past the store to `officers` (+0xC4). The second flag is tested twice, `0x685823` (a fleet's passengers) and `0x6858E3` (an air unit's), and both recursive calls (`0x68583F`, `0x685903`) hand both flags on. O and S are summed over the unit's regiments and M <= 0 does nothing, so **a unit with no sub unit is charged nothing whatever the flag**.
+
+**The direct callers.** `findRefs --callers 0x684E40` gives 19; its address is taken nowhere in `.text` and it is in no virtual table. Where a register is pushed, every write to it between the function's entry and the site was listed, the last is an `xor reg, reg`, and the same register is the null in the compares beside the call.
+
+| site | caller | flags | what |
+| --- | --- | --- | --- |
+| `0x5DA105` | `CDisbandCommand::Execute` | 1, 1 | every disband; manpower back first; no test once the unit resolves |
+| `0x5D29D7` | `ResolveConvoyRaid` | 1, 1 | the throwaway convoy fleet |
+| `0x41928B` | `CustomGame_LeaveFaction` | 1, 1 | custom game |
+| `0x41BBB4` | `CustomGame_ClearUnits` (`0x41B7D0`, new) | 1, 1 | custom game, manpower refunded |
+| `0x6822B2` | the drain at the end of `RunHourlyTick` | 0, 1 | everything queued, below |
+| `0x4D8FB5` | `RunCountryHourlyPass` | 0, 1 | `regiments_count` 0, slot 15 (land), `played_countries_array[owner]` 0 |
+| `0x4D8FFD` | `RunCountryHourlyPass` | 0, 1 | country id non-zero, tag not REB, `+0xCF8` <= 0, `government_in_exile` clear: every unit |
+| `0x565C87` | `CUnit::RetreatFromCombat` | 0, 1 | `FindRetreatProvince` null |
+| `0x5659EA` | `CUnit::RetreatFromCombat` | 0, 1 | a destination that `CPathFind::Find` (`0x5A12B0`) does not answer 1 for and that is not `+0x130` |
+| `0x4E88B5` | `AnnexCountry` | 0, 1 | step 9, as 3.11 |
+| `0x5DBD88` | `CMergeCommand::Execute` | 0, 1 | the source after `CUnit_MergeInto` |
+| `0x5070A0` | `CUnitDeployment::JoinUnit` | 0, 1 | the one-brigade unit after its brigade moved |
+| `0x4BA3A4` | `RunDailyRebelFactionPass` | 0, 1 | step 8's disbanded army |
+| `0x4BC61E` | `CRebelFaction::~CRebelFaction` (`0x4BC530`, new) | 0, 1 | every army on +0x80 that still resolves |
+| `0x57D340` | `CUnitDeployment_Destruct` (`0x57D290`, new) | 0, 1 | the unit at +0x38 of a deployment deleted unplaced; its +0x48 set to 1 first |
+| `0x502DD6` | `SetGovernmentInExile` | 0, 0 | step 4 |
+| `0x4D2F7D` | `CCountry_Reset` | 0, 0 | while `+0xBB4` is not 0, the first unit of `+0xBAC`; `officers` zeroed at `0x4D2E83` just before |
+
+Both retreat arms call `GameStrategicWarfare_TallyUnitDestroyed` first. `CUnitDeployment::DeployAt` zeroes +0x38 on its three exits (`0x57DF6F`, `0x57DFC0`, `0x57DFF2`), so the destructor's removal is reached only for a unit never placed: `CCountry_Reset`'s loop over `+0x688` (`0x4D319D`) and the custom game (`0x41BEE5`). `AnnexCountry`'s own body has no `[reg+0x688]` site.
+
+**`CDisbandCommand` is made in nine places** (`findRefs --callers 0x5D99A0`): `CUnit::UpdateHourly` (`0x5BA1C4`), `CInGameIdler_DisbandSelection`, `CConfirmDisband::OnConfirm`, `CReorgPanel_Close` twice, `CEU3AI_DisbandTheatrelessHQs`, `CEU3AI_BindAgentsAndAttachOrphans` twice, `CEU3AI_RecallStrandedLandUnits`. So a theatre HQ the AI disbands keeps its country's officers (1, 1), while one that `CAIStrategy::BuildTheatres` queues does not (0, 1).
+
+**The queue.** `CGameState::QueueUnitRemoval` (`0x684C80`) has 13 callers, not the eight recorded, and `ConcurrentQueue_MicroQueuePush` three more that push inline. All drain as (0, 1).
+
+| site | in | what is queued |
+| --- | --- | --- |
+| `0x5B9F0C` | `CUnit::UpdateHourly` | a fleet (slot 16) in a land province, `+0x140` <= 0, slot 34 `MayStandIn` false, province `+0x330`, `+0x354` and naval base level set, with `regiments_count` 0 or `CUnit::IsFreeToAct` false; otherwise the host posts a `CMoveCommand` to the template's +0xA4 |
+| `0x5B9FE7` | `CUnit::UpdateHourly` | `combats_count` <= 0, strength summed under `[0x1A88740]`, owner tag REB |
+| `0x5BA4C8` | `CUnit::CheckOrderAndCombat` | an air unit (slot 17) with `+0x98` null or not in its base's province, strength summed under `_ftol2_sse(floorf(1.5f))` = 1 (`0x17179AC`); else with a base and slot 26 under 1, order `0x255` home |
+| `0x5BA714` | `CUnit::CheckOrderAndCombat` | a land unit with a path, `HasEnemyLandUnitIn(next)`, no `HasCombatIn(next)`, `+0xFC` > 0, `retreat`, `HasEnemyLandUnitIn(own)`, not `HasFriendlyHoldIn(next)`; tally first |
+| `0x5CA7CB` | `CUnit::AdvanceMovement` | a land unit, next province's controller `IsEnemy`, no combat there, `+0xFC` == 0, `retreat`; tally first |
+| `0x5D0443` | `CNavy::CheckBase` | no base found and `total_num_of_ports` 0 |
+| `0x5D0D8F` | `CAir::UpdateDaily` | base province's controller `IsEnemy`, and no nearest province in the `AirBases` of its country or its faction's members |
+| `0x4A2983`, `0x4A2BEC` | `Province_SetController` | the air and naval arms, as that entry has them |
+| `0x597CCE`, `0x59BD32` | `CJoinAirOrder::IsActive`, `CJoinFleetOrder::IsActive` | the unit after `CUnit_MergeInto` |
+| `0x55FD6D` | `CBomberCombatant::ReportBombingEnd` | below |
+| `0x8ABBE8` | `CAIStrategy::BuildTheatres` | `CTheatre_GetUnit` of an old theatre left over, where it answers; the played-countries test at `0x8ABB63` gates only the AI's +0xA6 mark |
+| `0x501099` (inline) | `CCountry::ShatterUnit` | below |
+| `0x5CFD72` (inline) | `CheckTransportOverload` | a passenger at sea that lost its last brigade |
+| `0x9BC11D` (inline) | `CRemoveBrigadeEffect::Execute` | 3.11 |
+
+**`CCountry::ShatterUnit` (`0x5007B0`) has two arms, and the second is the only removal that hands the children on.**
+- Home = `GetActingCapitalLocation`.
+- `oob_level` 0 (`0x5007EA`): the province of `supply_depot_id` (+0x48 > 0) of the unit's province, where its controller's `IsEnemyTag(country)` is false and it is not the unit's province.
+- Any other level (`0x500840`): climb `+0x1E0` to a level-0 unit and take its province where that is not the unit's.
+- `0x500861`: home null, home `id` (+0xD0) <= 0, or home == the unit's province goes to `0x500FA0`. There, where `+0x1E0` is set, `CUnit_LeaveParent(unit, 1)` and `CUnit_AttachToParent(child, old parent)` for every child (`0x500FC0`-`0x500FCE`); with none the loop is skipped. Then the id pair is pushed on `+0xBF4`.
+- Otherwise (`0x500881`): the SHATTERED message for the player's country; from `0x500F15` `LeaveAllCombats`, `ShowCombatOver(0)`, each regiment's `strength` = strength x `[0x1A87478]` / 1000, held to 0 and its slot 12 answer, `strength_ceiling` raised to it, `EnterProvince(home)`. `[0x1A87478]` is the static the record names `g_BaseOilConversionRate`, floor(100.5f) = 100.
+- Callers: `CUnit::SettleCombatDamage` (`0x5C3A80`), `AnnexCountry` (`0x4E86A6`) and `SetGovernmentInExile` (`0x502E21`), the last two after `ReturnFromExpedition`.
+
+**An emptied fleet or air unit is not removed where it is emptied.**
+- `CCombat::Tick` calls `CUnitList::RemoveSpentSubUnits(side + 0x40, 1)` for each side (`0x56F1CC`, `0x56F1D9`). `CUnit::RemoveSpentSubUnits` with `shipsOnly` skips any unit that is not naval (`0x5C4069`-`0x5C4072`), and for a ship does `RemoveRegimentFromUnit`, the sunk list and `DisposeSubUnit`, with nothing about the unit after (`0x5C41DB`-`0x5C41F5`).
+- The list form then runs `CheckTransportOverload` for a naval unit (`0x5D6653`) and that is all. The tick goes straight to the has-lost tests (`0x56F1DE`).
+- So the fleet stands with `regiments_count` 0 until:
+  - its side loses and `RetreatFromCombat` finds no province, (0, 1) at once; or
+  - `CUnit::UpdateHourly`'s block at `0x5BA008` posts a `CDisbandCommand`. That block reads only `+0x40`, `+0x159`, the upgrade lines, the session's +0x34, `played_countries_array`, `+0x4` and `+0xC34`; it has no test of kind and no test of a battle, and is entered from `0x5B9FEC` on every path. Or
+  - one of the two fleet rows of the queue table.
+- Wings are not removed by a battle at all. Besides the tick, the only callers of `CUnitList::RemoveSpentSubUnits` are `ReportBombingEnd` (`0x55FD83`, `shipsOnly` 0, the bombers' own list `this + 0x40`) and `CNukeMission::IsActive` (`0x593FC8`, `shipsOnly` 0).
+
+**`CBomberCombatant::ReportBombingEnd`'s tail** (`0x55FBB1`-`0x55FD88`): for each unit of `this + 0x40`, each sub unit whose definition's +0x33 (`is_rocket`) is set is taken out (`RemoveRegimentFromUnit`, `DisposeSubUnit`). A unit that lost one and has `regiments_count` 0 is taken off the list, `CUnit_ForgetCombat` (`0x5BFF00`, new), and `QueueUnitRemoval`.
+
+**Not established:**
+- When a posted `CDisbandCommand` executes relative to the hour it was posted in.
+- The bars at `0x1A88740` and `0x1A8874C` are taken from the record (0.1), not re-derived from their initialisers.
+- Whether an empty fleet left on a side's list changes that side's has-lost answer.
+- What reads `CUnit +0x48`, which the deployment's destructor sets.
+- `CustomGame_ClearUnits` past `0x41BBCC` and its caller `0x41BE20`.
+- The two zero arguments of slot 12 in `ShatterUnit`'s cap.

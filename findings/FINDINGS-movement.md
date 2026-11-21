@@ -1213,6 +1213,154 @@ hiding in port and at base, that it lasts the selection; [mod: `interface/*.gfx`
 
 ---
 
+## 14. A fleet's route and closed waters
+
+*Read 2026-11-21 on the listing, for the question whether a fleet's route search takes closed waters into account and
+how, as against the click's test of the goal. Nothing here was watched in a running game. Sections 3, 3.1 and 12.6 and
+`FINDINGS-seaair.md` section 5 already had most of the pieces; this puts them in the search's order for a fleet, reads
+`CPathFind::MayUse` and the two careful finders' fleet arm whole, and corrects three records.*
+
+**In one line.** Closed water is refused edge by edge, not only at the goal: every step asks the unit's slot 34 of the
+province stepped into, and `CNavy::MayStandIn` (`0x5CEE70`) calls `WaterIsClosed` (`0x4A7E30`) before the base rule. The
+region test `SeaConnected` (`0x4A7D70`) is asked once, of the goal, before the search - by the click and again by the
+finder - and is only a shortcut.
+
+### 14.1 One search, one slot, three kind tests
+
+`CPathFind::Find` (`0x5A12B0`) is the same routine for every unit, and it dispatches slot 1 once (`0x5A12E5`), slot 3
+for each province taken off the list (`0x5A13B3`), slot 2 for each edge (`0x5A143A`) and slot 0 for its cost
+(`0x5A145C`). The branches by kind are not in the finder's slots; they are in the **unit's**:
+
+| unit slot | vftable | asked by | CArmy | CNavy | CAir |
+| --- | --- | --- | --- | --- | --- |
+| 34 `MayStandIn` | `+0x88` | `MayUse` of the goal (`0x5A25C6`); `MayStep` of `to` (`0x5A27CD`) and, for a fleet leaving land, of `from` (`0x5A27B8`) | `0x5CE2A0` | `0x5CEE70` | the base, `0x5C2AE0` |
+| 16 IsNaval | `+0x40` | `MayUse` (`0x5A25DB`): `SeaConnected`; `MayStep` (`0x5A2747`): the port rule | no | yes | no |
+| 15 IsLand | `+0x3C` | `MayStep` (`0x5A27DA`): no -> allow, the land tests of section 12.1 are skipped | yes | no | no |
+| 17 IsAir | `+0x44` | `IsCrossingBlocked` (`0x5A2633`): yes -> never blocked | no | no | yes |
+
+So there is no separate "may pass" slot: the province a unit may stand in and the province it may pass through are one
+question, slot 34, and a fleet's answer is `CNavy::MayStandIn`.
+
+### 14.2 `CPathFind::MayUse` (`0x5A25B0`), whole
+
+    unit slot 34 (to)                                   no -> false
+    unit slot 16                                        no -> true
+    SeaConnected(to in ECX, from in EAX, &unit.owner)   no -> false
+    true
+
+`ret 0xC`; `[ebp+8]` unit, `[ebp+0xC]` from, `[ebp+0x10]` to. It is the only thing the search asks of the goal as a
+goal; `CPathFind::IsGoal` is `goal == at`. `CSafePathFind`, `CVerySafePathFind` and `CSafeNavalPathFind` hold the same
+body at slot 1; `CPlannedPathFind`'s is `mov al,1`. `CMoveCommand::RouteUnit` (`0x5D88C0`) asks nothing of the goal
+before `Find` (between the fleet-in-battle clause at `0x5D8A21` and the call at `0x5D8F08` it picks the start and the
+finder) and nothing after.
+
+### 14.3 What a step refuses for a fleet
+
+`CPathFind::MayStep` (`0x5A2700`), in the body's order, with what each means for a fleet:
+
+1. `0x5A270C` the edge's kind is 3; `0x5A271A` `from == to`; `0x5A2727` the goal's template `+0x13D` clear.
+2. `0x5A2734` `IsCrossingBlocked` (`0x5A2600`): the edge's kind is 1, it has a crossed province (`+8`) and the unit is
+   not air. The crossed province land (template `+0x22`): `CCountry::IsEnemyTag(country[its controller], &unit.owner)`.
+   Sea: any unit in it (`+0x2B8`) that is a fleet (slot 16), whose owner `IsEnemyTag` holds for, not retreating
+   (`+0x158`) and with ships (`+0x40 > 0`). **A fleet is not exempt.** Of the 147 `sea` lines of Their Finest Hour's
+   `adjacencies.csv`, 146 join two land provinces through a sea and one joins two seas through land:
+   `10518;10531;sea;1572;Kiel Canal`. So the Kiel Canal is an edge closed to whoever is at war with Kiel's controller,
+   and open to a neutral. (The eight `canal` lines are kind 0, land to land, section 7.)
+3. `0x5A274D`..`0x5A27BC` the port rule of `FINDINGS-seaair.md` section 5. Its last arm - land to sea, and slot 34
+   refuses `from` - jumps to `0x5A29E2`, the `mov al,1` exit, **past** the slot 34 test of `to`: a fleet in a port it
+   may no longer lie in puts to sea whatever the sea is, a closed strait included.
+4. `0x5A27C2` slot 34 of `to`. `CNavy::MayStandIn`: for a land province, owner (`+0x330`), `CPort` (`+0x354`), naval
+   base level (`+0x300 -> +0x20`) above 0, not `CCountry::IsEnemy(country[controller], &fleet.owner, province)`
+   (`0x42F210`, the province form), `CCountry::IsFriend(fleet's country, &controller, true)` (`0x4EF7C0`), the owner
+   area's slot 0; then, land or sea, `WaterIsClosed(province)` with the fleet's owner tag in ESI must be false
+   (`0x5CEF4A`); then `CUnit::MayStandIn`.
+5. `0x5A27DA` slot 15 false -> allowed. None of the land tests of section 12.1 is a fleet's.
+
+**`WaterIsClosed`, corrected.** Its enemy test is `call 0x42F1B0` at `0x4A7E71` - `CCountry::IsEnemyTag`, on the
+country `CCountryTag::GetCountry` (`0x402610`) answers for the blocker's controller tag (`+0x334`), with the asking tag
+(ESI) as argument. The record and `FINDINGS-seaair.md` section 5 said `CCountry::IsEnemy`; no province is passed, so an
+undeclared war closes no strait. The five ids are compared in the order of the `map` block's `+8`, `+0`, `+0x10`,
+`+0x18`, `+0x20`: PANAMA, SUEZ, BALTIC, BLACKSEA, GIBRALTAR. In Their Finest Hour: 11383 / 7717, 11381 / 5612,
+10517 / 1482, 11382 / 4503, 10559 / 5191.
+
+The cost (`CPathFind::StepCost`, `0x5A2A00`) knows nothing of closed water: a closed province is refused, never
+weighed. A province refused is marked visited in `Find` (`0x5A1552`..`0x5A155B` is reached only on a step allowed with
+a bad cost or flag; a refused step leaves the byte clear), so it can still be reached later by another edge - which is
+what lets the Kiel Canal's two seas be reached round Denmark when the canal's edge is blocked.
+
+### 14.4 A goal that cannot be reached
+
+`Find` answers false where `MayUse` does (`0x5A12E9`) and where the open list runs out with the out list empty
+(`0x5A158F` -> `0x5A15AB` -> `0x5A15B3` -> `0x5A1615`, `xor al,al`). There is no second search and no nearest province.
+
+`CMoveCommand::RouteUnit`, `Find` false (`0x5D8F4D`): the unit's path, order and dates are left alone. Then
+(`0x5D8FD9`..`0x5D907A`) it walks the goal's own edges for one with `to_province` (`+4`) equal to the goal's id and
+kind 1, and where it finds one and `WaterIsClosed(goal, unit.owner)` is false it leaves without the failed-order
+record. No province has an edge to itself, so the loop finds nothing and `+0x8C` (the goal) and `+0x90` (the hour) are
+written every time (`0x5D90F0`..`0x5D9106`). The compare reads `+4` where `+8`, the crossed province, would make a
+test of "the goal is the water a crossing goes through"; that it was meant so is inference.
+
+At the click a fleet is refused earlier: `CUnit::OrderToProvince` asks `SeaConnected` first and
+`COrder::IsTargetInRange` after (section 13.2), and `CUnit::CanMoveTo` (section 12.2), which the AI's `MoveUnit` asks,
+begins with slot 34 and ends with `SeaConnected` and the carried units. `SeaConnected` is by region and never looks at
+an edge: it does not know the Kiel Canal, and it knows PANAMA not at all - a goal cut off only by something it does
+not model passes the click and `MayUse`, the search runs over every sea it can reach and fails, and the fleet stays.
+
+Under way, the hour asks again (section 5, steps 10 and 11): `IsCrossingBlocked` on the edge ahead cancels the move,
+and slot 34 refusing the next province on arrival cancels it.
+
+### 14.5 The careful finders, for a fleet and an air unit
+
+**`EnemyNavalStrengthIn`** (`0x5D6900`, new; the list in EAX, the asking tag by value, `ret 8`): over a province's
+units, those that are neither land (slot 15) nor air (slot 17), kept where
+`CCountry::IsEnemy(country[unit.owner], &asking, the unit's own province)` (`0x42F210`) holds; the strength (`+0x5C`)
+of every ship on each one's list (`+0x38`) summed and divided by 1000 once. The twin of `EnemyLandStrengthIn` and
+`EnemyAirStrengthIn` (section 12.6). Two callers in the image: `0x5A2BF7` and `0x5A2CE9`.
+
+**`CSafePathFind::MayStep`** (`0x5A2AE0`) and **`CVerySafePathFind::MayStep`** (`0x5A2C40`) both call the base, allow
+the step into the goal outright, and then, for a unit whose slot 16 or slot 17 answers, do the same thing
+(`0x5A2BE3`..`0x5A2C22` and `0x5A2CD5`..`0x5A2D0E`):
+
+    weight = EnemyNavalStrengthIn(to.units, unit.owner) * 1000
+    own    = sum of +0x5C over the list at CUnit +0xB8
+    weight > own  -> refuse
+
+`CUnit +0xB8` is `list_b8`, empty on all 2,588 units of a running game (`FINDINGS-liveread.md`, section 102). With it
+empty `own` is 0, and a careful fleet or air unit steps into no province short of its goal where enemy fleets total
+1.000 or more. Enemy aircraft and land units are not counted for it. For a fleet or an air unit the two finders are
+one test; they differ for a land unit alone (`FINDINGS-moving.md`, A.4c).
+
+**Corrected, the safe finder's land arm** (`0x5A2B56`..`0x5A2BDB`): it passes fleets over (slot 16), and for each other
+unit `IsEnemyTag` holds for, a unit of `REB` in a province whose owner (`+0x330`) is **not** the mover's own refuses
+the step at once (`cmp eax,[ebx+0x128]; jne 0x5A2B09`); in the mover's own province it is added like any other
+(`UnitSumStrength`, thousandths, not divided). The record had it skipped in the mover's own province.
+
+**`CSafeNavalPathFind`** (the naval orders' finder, `FINDINGS-navalmissions.md`) holds `CPathFind`'s slots 1 and 2, so
+it refuses what the plain finder refuses. Its `StepCost` (`0x5A2E00`) is the base cost times 3 for a naval base and
+times 3 for an air base (level above 0, `+0x300` and `+0x304`) on a neighbour of the sea stepped into, each once.
+**Corrected**: the war test (`[country+0xE28][neighbour.controller]+0x20`) is made only until the first neighbour
+passes it - the byte at `[esp+0xD]` stays set and `0x5A2F7A` jumps over the test - so every later neighbour in the
+edge order counts whoever holds it. Nothing is applied where the province stepped into is land.
+
+### 14.6 Hardcoded or mod-able
+
+- The five closed waters and their blockers: `common/defines.lua`, the `map` block. That there are five, and that the
+  test is the blocker's **controller** at war with the asker: the exe.
+- Which edges are crossings and through what: `map/adjacencies.csv` (`sea` = kind 1). That a land crossed province
+  closes by its controller and a sea one by an enemy fleet: the exe.
+- The three regions of `SeaConnected`: `map/region.txt`, by the names `black_sea_region`, `baltic_sea_region`,
+  `mediterranean_region`; the rule between them: the exe.
+- The careful finders' 1000, the whole-point division, the two x3 of the naval finder: the exe.
+
+### 14.7 Not read, not checked
+
+- What fills `CUnit +0xB8`. If anything does, the careful finders' comparison is against it and not against 0.
+- Which finder the AI's fleet moves ask for (`CEU3AI::MoveUnit`'s flags for a fleet) - the callers were not walked.
+- Whether a sea outside `baltic_sea_region` touches one inside it other than through 10517 - a question about the
+  map's raster, on which it hangs whether `SeaConnected` and the search can disagree about the Baltic.
+- Nothing here was seen in the running game. The cheapest check: a fleet at war with Kiel's controller ordered from
+  10531 to 10518 should route round Denmark; a neutral's should take the one edge.
+
 ## What was not read
 
 - **`0x5D0F80`**, the leader's term in the speed, and `CommandEffect` type 5.
