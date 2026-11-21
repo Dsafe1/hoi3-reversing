@@ -210,6 +210,41 @@ than by reading the disassembly again, and every one of them matched:
 That last one is the cheapest check of the lot and worth remembering: raising the game's
 own type through your own code separates the raise from the text in one step.
 
+## A unit put on the map: `UNITDEPLOYED` (read 2026-11-21)
+
+*Read for the rewrite, which wrote a message's text on the map and showed none when a unit was
+deployed: nothing there raised the message. Addresses are virtual.*
+
+`UNITDEPLOYED` has **one reference in the image** (`findRefs --address 0x15C5060`), at `0x57D948`,
+inside `CUnitDeployment::DeployAt` (`0x57D480`) - the routine both `CDeployUnitCommand::Execute`
+and `JoinUnit` go through, so a unit the player places and one that joins a unit in the field,
+a finished upgrade's brigade among them, are told alike.
+
+- **Who**: only where the unit's owner (`CUnit +0x128`) is the played country
+  (`CCurrentGameState +0xC34`): `cmp`, `jne 0x57DB31` past the whole block (`0x57D566`..`0x57D575`).
+  Nothing else is tested - not the unit's kind, not whether it joined. `confirmed`
+- **First**, the order of battle browser is told the tree changed
+  (`COOBBrowser::QueueTreeChanged`, where there is a browser).
+- **The variables**: the owner's `CCountry::BuildMessageVariables`, then `UNIT` = the unit's name
+  (its slot 7, `0x57D5C5`..`0x57D602`) and `LOCATION` = the province's name (`0x57D76F`..`0x57D7AE`,
+  slot 7 of the object at the province argument's `+8`). `confirmed` for the keys; that both slots
+  answer a name is from their use as the text.
+- **The message** (`CMessage::CMessage`, `0x57D9F9`..`0x57DA40`): the province is the unit's
+  current province (`+0x130`, which `CUnit::EnterProvince` has just written); the first country the
+  owner (`+0x124`, `+0x128`); the second none (`---`, 0); no unit id (the two reserved dwords are
+  zeroed at `0x57D985`); the head string empty.
+- **Posted** through `PostMessage_CMessageHandler` with `CMessageHandler::GotoProvinceForMessage`
+  (`0x57DAD2`..`0x57DAE1`), as nearly every message is.
+
+It comes before the leader is chosen and the threat spread, and before `JoinUnit`'s own
+`TRANSFEREDSUBUNIT`. **Their Finest Hour's `tfh/interface/messagetypes.txt` gives the type
+`log = yes`, `onmap=yes`, `popup=no`** - and 56 types in all say `onmap = yes` there (57 in
+BlackICE), so "no type says onmap" is true only of nothing; counted with `grep -ci`.
+
+**Hardcoded**: who is told, the two variables, the province. **Mod-able**: the type's switches
+(`interface/messagetypes.txt`, and the player's `messagetypes_custom.txt`) and its texts
+(`UNITDEPLOYED_LOG`, `_MAP`, ... in the localisation).
+
 ## What is still open
 
 Neither `CCountry +0xCA4` nor `+0xCA8` has been identified; they are read and passed on.
