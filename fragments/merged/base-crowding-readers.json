@@ -1,0 +1,46 @@
+{
+ "agent": "base crowding: whose units count and what widens the room, 2026-11-21",
+ "question": "Whose units count against a naval base's or an air base's room, which list the count walks, and whether the technology key naval_base_efficiency is what widens a port.",
+ "source": "reversing/findings/FINDINGS-organisation.md",
+ "addresses": [
+  {
+   "rva": "0x1374F0",
+   "kind": "function",
+   "name": "CTechStatistics::AddScaled",
+   "signature": "void __thiscall CTechStatistics::AddScaled(CTechStatistics* this, CTechStatistics* source, int scale)",
+   "no_signature": null,
+   "comment": "**How a technology's country-wide effects are added to a country's totals.** `this` (ECX, kept in EDI) is the country's CTechnologyStatus, which carries the CTechStatistics layout at the same offsets; `source` is the technology; `scale` is thousandths. One caller, CTechnologyStatus::ApplyTechnologyEffects at 0x532B4D, as its last step. Each scalar is `this->field += source->field * scale / 1000`, a 64-bit product (0xB99AF0) and a truncating division by 1000 (0xB99980). **Read for two fields only**: escort_efficiency (+0x78, the add at 0x5377CC) and naval_base_efficiency (+0x7C, the load at 0x5377D2 and the add at 0x5377ED). The rest of the body, 0x5374F0 to the `ret 8` at 0x537D9E, was not read line by line. The name is ours. See reversing/findings/FINDINGS-organisation.md, section 4.1.",
+   "confidence": "confirmed",
+   "evidence": "Disassembly 0x5374F0-0x537520 (prologue: edi = ecx, eax = [ebp+8], scale = [ebp+0xC]) and 0x5377B0-0x5377F0; the one `ret` in the first 0x900 bytes is `ret 8` at 0x537D9E; findRefs.py --callers gives the one call at 0x532B4D, where ECX = EBX (the status), EDI (the technology) and [ebp+0xC] are pushed; vtable.py --holding says it is in no table. Wrong if the store at 0x5377ED is not reached from the entry on every path - the body before it was skimmed, not walked on the graph - or if the function has a second exit past 0x537D9E (trap 3)."
+  }
+ ],
+ "struct_fields": [
+  {
+   "struct": "CTechnologyStatus",
+   "offset": "0x7C",
+   "name": "naval_base_efficiency",
+   "type": "int",
+   "comment": "thousandths; **what the technology key `naval_base_efficiency` adds up to** (Naval Doctrines.txt gives 0.20 a level). The key's loader, CTechStatistics::LoadKey token 0x512, stores a technology's figure at CTechStatistics +0x7C (FINDINGS-fieldmap.md; FINDINGS-uinumbers2.md, section 4.1, NAVAL_BASE_EFF_TECH), and CTechStatistics::AddScaled (0x1374F0) adds `technology->+0x7C * scale / 1000` into this field at 0x5377ED. One gameplay reader: NavalBaseCapacity (0xA75D0) reads it at 0x4A7652 off the province's **controller** and multiplies the port's room by `(1000 + this + controller's NAVAL_BASE_EFFICIENCY modifier) / 1000` - the technology and the modifier add to each other, they do not multiply. See reversing/findings/FINDINGS-organisation.md, section 4.1.",
+   "revises": "The comment said 'taken to be' the technology key, 'the key's loader was not read'. The loader was already in the record on CTechStatistics +0x7C, and the add from a technology into the country's field is read here, so the identification is no longer inference. Name and type unchanged.",
+   "evidence": "Disassembly 0x5377D2-0x5377ED (load source +0x7C, scale, add into [edi+0x7C]) and 0x4A7647-0x4A767E. Wrong if CTechnologyStatus::ApplyTechnologyEffects hands 0x5374F0 something other than the country's status in ECX - it passes EBX at 0x532B4B, which the record's entry for it has as the status."
+  },
+  {
+   "struct": "CMapProvince",
+   "offset": "0x300",
+   "name": "naval_base",
+   "type": "CProvinceBuilding*",
+   "comment": "The province's naval base, the building. NavalBaseCapacity (0xA75D0) reads its level_current (+0x24, the level working, not the level built) at 0x4A7624-0x4A762A with no null test, multiplies it by the **military** define NAVAL_BASE_EFFICIENCY and then by one plus the controller's technology and modifier of that name. See reversing/findings/FINDINGS-organisation.md, section 4.",
+   "revises": "The comment called the define 'a supply define'; it is the military block's (CDefines +0xAC, +0x274), as NavalBaseCapacity's own entry already says. It also now says which level is read. Name and type unchanged.",
+   "evidence": "Disassembly 0x4A7607-0x4A762A: `call GetDefines; mov eax,[eax+0xAC]; mov eax,[eax+0x274]`, then `mov ecx,[ebx+0x300]; mov ecx,[ecx+0x24]; imul ecx`."
+  },
+  {
+   "struct": "CUnitBaseProvince",
+   "offset": "0x4",
+   "name": "units",
+   "type": "CList<CUnit*>",
+   "comment": "**The units based here - whose home base (CUnit +0x98) is this object - whoever owns them and wherever they are now.** First node +4, last +8, count +0xC; a node holds the unit at +0 and the next node at +8. CUnitBase::AddUnit (0x1D5520) appends and CUnit::SetBase (0x1CDBE0) takes a unit off its old base's list; neither tests an owner. **This is the list the crowding of a base counts**, not the province's own list of units (CMapProvince +0x2B8): CUnit::RegainOrganisation walks it at 0x5C6CDE-0x5C6CFA and CDistributeReinforcement::Distribute at 0x51BE7B-0x51BE8E, each adding every unit's regiments_count (CUnit +0x40). A province has one such object for air units (CMapProvince +0x54) and one for fleets (+0x58). See reversing/findings/FINDINGS-organisation.md, section 4.1.",
+   "evidence": "Disassembly 0x5C6CD0-0x5C6CFE (`mov ebx,[edi+0x98]; mov eax,[ebx+4]; loop: mov edx,[eax]; mov eax,[eax+8]; add ecx,[edx+0x40]`), 0x51BE6D-0x51BE90 the same, 0x5CDBE0-0x5CDC27 and 0x5D5520-0x5D5568 whole. Wrong if some other writer puts units on the list by another route with an owner test - only the seven callers of AddUnit and SetBase's removal were looked for, and the seven call sites were not each read."
+  }
+ ],
+ "frontier": []
+}

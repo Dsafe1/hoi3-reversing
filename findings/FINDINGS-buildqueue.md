@@ -468,6 +468,72 @@ bytes, the outer loop reloads `esi` before every search (`0x48301C`) and the fun
 pops it, so the stub may change it. **Whether a queued line then builds every level in its
 place has not been seen in a running game.**
 
+## 11. What a unit of a series is called
+
+Read 2026-11-21 from `CMilitaryConstruction::Deliver` (`0x484A60 / 0x84A60`), entry to the `ret` at
+`0x485254`. Section 4 has "name the unit: the line's name for a land unit, else its first brigade's"; this
+is the rest. **Nothing is cloned** - the line holds its name (`+0x60`) and its brigade definitions, and every
+delivery makes new objects from them - **and the line is named for its next unit at the end of the delivery
+of the one before.**
+
+    level = 4 ; 5 where the first definition's Type is naval (+0x2E) ; 6 where air (+0x2C)     ; 0x484B3C
+    unit_name = (level == 4) ? line.name : ""                                                  ; 0x484CED
+    for each definition:
+        n = definition.name                             ; GetQueuedBrigadeName, 0x484D29
+        if (length(unit_name) < 2) unit_name = n        ; 0x484D36
+        brigade.name = n, registered                    ; 0x484E11..0x484E3E
+        ...
+    CUnit_SetName(unit, unit_name)                      ; 0x484FDF
+    ... the deployment, the join ...
+
+    if (level == 4 && size > 1 && brigades_count > 1)                                          ; 0x4850D3
+        CMilitaryConstruction::SetName(line,
+            CCountry::MakeUnitName(country, first definition's Type, 4, null))                 ; 0x485108
+    else
+        name = CCountry::MakeSubUnitName(country, first definition's Type, null, null)         ; 0x485130
+        first definition.name = name ; RegisterUnitName(the definition's country, name)        ; 0x48514E
+        CMilitaryConstruction::SetName(line, name)                                             ; 0x485197
+    progress -= ... ; size -= 1                                                                ; 0x4851C6
+
+`CMilitaryConstruction::SetName` (`0x484750 / 0x84750`, the line in `esi`, the string by value, `ret 0x1c`)
+assigns `+0x60` and calls `RegisterUnitName` for the line's country; the old name is not unregistered. Its
+third caller is `LoadKey`'s `name` (`0x48414F`). `CConstructUnitCommand::Execute` does the same two steps
+inline (`0x545D5B`..`0x545D80`).
+
+- **A division of a series is named by the routine and the arguments an order uses**
+  (`Execute`, `0x545D4D`: country, the first brigade's type, level 4, no province): the country's list for
+  the first brigade's type from its cursor, then `DIVISION_NAME` at the first free number. The test is of
+  `size` before this unit is counted off, so the last division of a series does not take this arm.
+- **Its brigades are not named again.** No instruction of the brigade loop writes a definition's `+0x18`,
+  and this arm touches only the line. Every division of a series has brigades of the names the order gave
+  the first's; only their ids move, by one a delivery.
+- **A ship, a wing and a line of one brigade are named on the first definition**, by
+  `CCountry::MakeSubUnitName` with the arguments `Execute` (`0x545DDF`) and `CConstructSingleUnitCommand`'s
+  constructor (`0x546D77`) pass: for a ship or a wing the country's list for the type from its cursor, then
+  `SUBUNIT_NAME`; for a land brigade `REGIMENT_NAME` alone. The line's name is set to the same text, which
+  is what a one-brigade land unit is then called (the line had none until the first delivery). A fleet or an
+  air unit never reads the line's name: it is called after its first ship or wing.
+- **Only the first definition.** A line that takes the second arm with several definitions - the last
+  division of a series, a single division - renames its first brigade and leaves the rest.
+- **The second arm does not ask whether anything is left to build**, so every line that ends draws and
+  registers one name nothing will bear: the next of the type's list for a ship or a wing, with the cursor
+  moved past it, or a `REGIMENT_NAME` number. `FINDINGS-upgrades.md` has the same call on an upgrade line.
+  *Inferred*: nothing gives it back - `findRefs --callers` on `UnregisterUnitName` (`0x4CB510`) lists 11
+  direct calls, the one at `0x484E1C` in this function being the control, and none lies in
+  `~CMilitaryConstruction` (`0x483F20`) or `CCancelUnitConstructionCommand::Execute` (`0x548550`). An
+  inlined copy would not show.
+- **No template is read.** `Deliver` reaches nothing of the country's templates; the name is by the first
+  brigade's type alone.
+- A name is drawn one unit ahead and not for the series at the order, so what is ordered meanwhile takes
+  the names between; and `SaveContents` writes the line's `name` and each definition's, so the name drawn
+  survives a save.
+
+**Open**: whether the name cursors (`CCountry +0xCBC`) are saved and how the set of names in use is made again on a
+load, which decides whether a name drawn for nothing comes back after one.
+
+In the record by `fragments/merged/series-unit-names.json`: `CMilitaryConstruction::Deliver` revised (the
+naming added), `CMilitaryConstruction::SetName` new.
+
 ## What is not established
 
 - **The upgrade arm of `RecalculateCost`** beyond its three defines: what makes a line an

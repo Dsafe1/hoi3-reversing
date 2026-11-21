@@ -122,7 +122,7 @@ These carry a game in progress. Their `LoadKey` is the grammar of a save block.
 | `CAirInterdictionOrder` | `CAirOrder` |  |  |  | 4 |  |  | RTTI |  |
 | `CAirOrder` | `COrder` |  | 12 |  | 20 | COrder.hpp | 2,493 | read |  |
 | `CAirPatrol` | `CAirOrder` |  |  |  | 7 |  |  | RTTI |  |
-| `CAirReserveOrder` | `CAirOrder` |  |  |  | 4 |  |  | keys |  |
+| `CAirReserveOrder` | `CAirOrder` |  |  |  | 9 |  |  | keys |  |
 | `CAlign` | `CRelation` |  | 1 | 5/5 | 4 |  | 9 | part |  |
 | `CAlignment` | `CPersistent` |  | 13 |  | 22 |  | 108 | read |  |
 | `CAlignmentPosition` | `CCountryHistoryEntry` | 0x20 | 4 |  | 5 |  |  | part |  |
@@ -211,7 +211,7 @@ These carry a game in progress. Their `LoadKey` is the grammar of a save block.
 | `CInfluenceAllianceLeader` | `CDiplomaticAction` |  |  | 5/6 | 7 |  | 103 | RTTI |  |
 | `CInfluenceNation` | `CDiplomaticAction` | 0x2C | 1 | 5/6 | 7 |  | 3 | part |  |
 | `CIngameLobby` | `CReferenceObject` `CSessionInfoObserver` |  |  |  |  |  |  | RTTI |  |
-| `CJoinAirOrder` | `CAirOrder` |  |  | 1/1 | 4 |  | 4 | placed |  |
+| `CJoinAirOrder` | `CAirOrder` |  |  | 1/1 | 5 |  | 4 | placed |  |
 | `CJoinFactionGoalAction` | `CWarGoalBaseAction` | 0x5C | 1 | 1/1 | 6 |  |  | placed |  |
 | `CJoinFleetOrder` | `CNavalOrder` |  |  |  | 5 |  | 7 | keys |  |
 | `CLandBombing` | `CBombing` |  |  | 4/6 | 3 |  | 6 | RTTI |  |
@@ -232,7 +232,7 @@ These carry a game in progress. Their `LoadKey` is the grammar of a save block.
 | `CMessageHandlerInterface` | `CReferenceObject` |  |  |  |  |  |  | RTTI |  |
 | `CMessageType` | `CPersistent` | 0x38 | 9 | 1/7 | 2 |  | 185 | read |  |
 | `CMilitaryAccessAction` | `CDiplomaticAction` |  |  | 5/6 | 9 |  | 2 | RTTI |  |
-| `CMilitaryConstruction` | `CConstruction` |  | 13 + 1 lua | 4/8 | 16 | CConstruction.hpp | 805 | read |  |
+| `CMilitaryConstruction` | `CConstruction` |  | 13 + 1 lua | 4/8 | 17 | CConstruction.hpp | 805 | read |  |
 | `CMoveOrder` | `COrder` |  |  | 5/10 | 7 |  |  | RTTI |  |
 | `CNap` | `CRelation` | 0x30 | 3 |  | 5 |  | 13 | keys |  |
 | `CNapAction` | `CDiplomaticAction` |  |  | 5/6 | 9 |  | 904 | RTTI |  |
@@ -398,7 +398,7 @@ Definitions out of `common/` and the rest of the mod. Their `LoadKey` is the gra
 | `CStrategicResource` | `CModifier` | 0x50 | 3 | 1/2 |  |  | 337 | part |  |
 | `CSubUnitAmphibiousMult` | `CPersistent` |  |  |  | 1 |  | 60,489 | keys |  |
 | `CSubUnitDefinition` | `CPersistent` |  | 82 + 20 lua | 71/73 | 10 | CSubUnitDefinition.hpp | 60,485 | read | **the unit files**, and the most used class in the mod. The stat block is done; nine keys are still unplaced, most of them moved by technology |
-| `CTechStatistics` | `CPersistent` |  | 55 | 46/50 | 3 | CCountryHistory.hpp |  | read | **read**: the 47 country-wide effects a technology can have, one case each. See GameClasses/CCountryHistory.hpp |
+| `CTechStatistics` | `CPersistent` |  | 55 | 46/50 | 4 | CCountryHistory.hpp |  | read | **read**: the 47 country-wide effects a technology can have, one case each. See GameClasses/CCountryHistory.hpp |
 | `CTechnology` | `CTechStatistics` |  | 23 + 7 lua | 13/21 | 3 | CTechnology.hpp | 1,175 | read | the technology files: a dozen keys of its own, and every other key read as a unit type's name, which is how an effect is written |
 | `CTerrain` | `CPersistent` |  | 17 | 9/12 | 3 | CTerrain.hpp | 45 | read | mostly done; `movement_cost`, `temperature` and `precipitation` went in last |
 | `CTerrainGraphical` | `CPersistent` | 0x7C | 8 | 2/10 | 2 |  | 256 | read | **read**: how a terrain type is drawn. `CTerrain` is what it does |
@@ -693,7 +693,7 @@ Objects the game makes and never persists: managers, caches, the AI.
 | `CUnitAttachmentEntry` | `CStandardlistboxItem` | 0xD0 | 5 |  | 2 |  |  | read |  |
 | `CUnitBase` |  |  |  |  | 1 |  |  | RTTI |  |
 | `CUnitBaseCarrier` | `CUnitBase` |  | 2 |  |  |  | 3,339 | part |  |
-| `CUnitBaseProvince` | `CUnitBase` `CSelectable` |  | 3 |  | 2 |  | 56,760 | part |  |
+| `CUnitBaseProvince` | `CUnitBase` `CSelectable` |  | 4 |  | 2 |  | 56,760 | part |  |
 | `CUnitDeploymentCallback` |  |  |  |  |  |  |  | RTTI |  |
 | `CUnitList` | `PAVCUnit::__CList` |  |  |  | 16 |  |  | RTTI |  |
 | `CUnitNavalStanceEntry` | `CUnitViewBaseEntry` | 0x88 | 3 |  | 4 |  |  | part |  |

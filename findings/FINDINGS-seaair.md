@@ -277,6 +277,115 @@ its country's naval bases, then of its faction's, and with none at all and no po
 country it is removed. `CAir`'s (`0x5D0E20`) gives a unit with no base the nearest of its
 country's air bases in a straight line.
 
+## 3a. The air unit's reserve order
+
+Read 2026-11-21. Addresses are VAs. `CAirReserveOrder` (vftable `0x15C6934`, type `0x716`,
+0x80 bytes - a `CAirOrder` with no field of its own) is a class of its own and not the null
+order. Its own slots are 0, 2, 4, 7, 11, 13, 14, 15, 16 and 23; every yes-or-no slot is
+`CAirOrder`'s, so nothing can tell a reserve from a plain air order but its type or its mission
+index (29). `FINDINGS-airreserve.md` read its day from a crash dump; this finishes it.
+
+**The row.** `CAirOrdersView::BuildOrders` makes one for any air unit where the window's
+province is land (`0x746BD0`: the template's `+0x22`), second to last, before `rebase_air`
+(`0x746BE3`..`0x746C17`). `CAirOrdersView::AddOrder` (`0x743131`..`0x7431B8`), for every unit
+of the selection, puts the unit into the order and greys the row (`checkbox +0x136` cleared,
+answer false) where
+
+    the order is not 0x574 or 0x573 and COrder::IsTargetInRange(order, unit, province) fails
+    or the order's slot 11 says no
+
+**Slot 11, `CAirReserveOrder::MayBeGiven`** (`0x5962B0`): the unit in no battle (`+0x11C`
+under 1); the province's air base built (`CMapProvince +0x304`, its `+0x20`, above nought);
+the unit's slot 34, `MayStandIn(province)`. Nothing about the controller - `CReserveOrder`'s
+asks that it be the unit's owner, `CRebaseAirOrder`'s a friend not at war. `CSetOrderCommand::
+Execute` never calls slot 11 (its one order call after the fill is slot 13, `0x5E21E2`), so
+this is the window's test only. The row is ticked on opening only as the kept type
+(`cmp [ebp-0x14], 0x716` at `0x746C1C`), and then only where the first arm did not tick
+`rebase_air`.
+
+**Slot 13, `CAirReserveOrder::Start`** (`0x5962F0`): where the unit's base (`+0x98`, slot 0)
+is not the province, the unit leaves its base's list, **its base becomes the province's air
+base object (`+0x54`)** and it joins that list - `CUnit::SetBase`'s body inlined; then, not in
+the province, `COrder::OrderReturnToBase`. No halving of organisation anywhere, and no
+`CUnit_LeaveParent`: a reserve given at another airfield is a rebase without either.
+
+**Slot 14, `CAirReserveOrder::IsActive`** (`0x596370`), the whole of its hour:
+
+    no base                                         -> done
+    CAirOrder::IsActive()                           its answer is not tested (0x596383, 0x596388)
+    return_to_base (+0x18) set                      -> still going
+    a path (+0x140 > 0), or not in the province     -> done
+    otherwise                                       -> still going
+
+`CReserveOrder::IsActive` tests its twin's answer (`0x59B5F8`); this does not, so **neither
+the range home nor `death_date` ends an air reserve**. It ends by being replaced or cancelled
+(slot 12 is yes), by losing its base, or the first hour it has a path or is elsewhere with the
+byte clear.
+
+**Slots 7 and 15** (`0x5963B0`, `0x597880`): `ORDER_AIR_RESERVE_DESC` and
+`ORDER_AIR_RESERVE_SHORT_DESC`, neither with a variable.
+
+**Fighting.** Slot 34 is no and slot 25 is `CAirOrder::IsFitToFly`: by `CUnit::CanEngage`
+(`FINDINGS-airbattle.md`, section 4) a reserve starts nothing and is fought at its base only
+while fit to fly. A search of `.text` for `0x716` as a dword finds four sites - the type getter,
+`MissionIndexToOrderToken`, a static initialiser and `0x746C1C` - where `0x717` finds eight; a
+switch on a range of types or a test of the mission index would not show.
+
+**Slot 23, once a day** - `CAirReserveOrder::RunDaily` (`0x5964B0`), as
+`FINDINGS-airreserve.md` has it, with two things more: it stops when the reserve has no wing
+left (`0x5965F3`), and it asks no range of a unit where `CReserveOrder::RunDaily` does.
+
+**`CAirReserveOrder_ReinforceUnit`** (`0x5966B0`, `(order, unit)`, `ret 8`), read whole.
+Nothing unless the unit is an air unit (slot 17), its order's slot 24 says yes, its byte
+`+0x94` is clear and it has the reserve's owner. Then, only where it is in the reserve's
+province (`0x596723`; otherwise to the top-up):
+
+    limit = DEFENSIVE_STRENGTH_LIMIT;  the unit's stance 2: PASSIVE_STRENGTH_LIMIT
+            (stance 0 reads the defensive one again, as the naval twin does)
+    loop:
+        worn  = the unit's wing with the least strength * 1000 / max_strength (-1 for a
+                nought maximum), under the limit and under 1000 (0x170D6B4), first of equals
+        sound = the reserve's wing of the same type_index with the most, above worn's and
+                above nought, first of equals
+        either wanting -> out;  the two change units;  count + 1
+
+With a count above nought and the reserve the played country's (`0x596A2D`): a message
+`REINFORCE_AIR` with `MONARCHTITLE`, `RESERVE`, `TARGET` and `NUM` (the count). **The install
+declares `REINFORCE` and no `REINFORCE_AIR`** in `interface/messagetypes.txt`, so
+`CMessageHandler::FindType` answers the null type.
+
+**The top-up, which never runs** (`0x596FAB`, reached on every path past the four tests):
+
+    V = CAirOrder::CopyByUnitType(the unit's order)      no test that it is a CAirOrder
+    IntVector_NonePositive(V)                            -> out
+    W = noughts;  CAirOrder_CountWingsByType(the reserve's order, W by value)
+    IntVector_NonePositive(W)                            -> out, always
+
+**`CAirOrder_CountWingsByType`** (`0x58A890`, `ret 0x14`) counts its order's unit's wings by
+`type_index` into a `std::vector<int>` it takes **by value** and destroys. Each of its three
+callers hands it a fresh copy (`sub esp, 0x10`, three dwords zeroed, `std::vector_assign` -
+whose destination is in EAX, not ESI as recorded), so the count is lost each time:
+`CAirOrder::CAirOrder` (`0x588E15`) means to fill `by_unit_type` (`+0x34`) with the wings the
+unit had when the order was made and leaves it nought - **which is why every air order in
+every save writes nought for every type** (`FINDINGS-savegame.md`, C.11);
+`CAirOrder::CopyByUnitType` means "the order's count less the unit's count now", what the unit
+is short of, and yields the order's count; and W here stays nought. Past the second test
+(`0x59705C`, dead) a new `CAir` would be made in the reserve's province, take the reserve's
+wings of the types V wants, and be given a `CJoinAirOrder` (`0x597960`, which sets the target's
+`CUnit +0x94`) for the unit, with the same message.
+
+What still runs of the top-up is its first line, on whatever order the unit holds - the crash
+of `FINDINGS-airreserve.md`. `CUnit::CheckOrderAndCombat`'s step 4 (section 3) gives an air
+unit away from its base a `CMoveOrder`, and such a unit is on its base's list with an order
+whose slot 24 is yes: *likely* that file's first reading, not shown.
+
+**Open**: `CUnit +0x94`, the byte the exchange skips a unit for - its only writers found are
+`CJoinAirOrder`'s three-argument constructor and its destructor body, both writing 1; the row's
+place on screen (made second to last in the code; how the list box orders rows was not read);
+a carrier's group given a reserve at a land airfield, which keeps its place under the fleet.
+
+In the record: `fragments/merged/air-reserve-order.json`.
+
 ## 4. Range, and the distances by sea
 
 **`COrder::IsTargetInRange`** (`0x5CE0A0`, already recorded; the order in EAX):

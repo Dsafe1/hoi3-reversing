@@ -830,9 +830,67 @@ Both retreat arms call `GameStrategicWarfare_TallyUnitDestroyed` first. `CUnitDe
 **`CBomberCombatant::ReportBombingEnd`'s tail** (`0x55FBB1`-`0x55FD88`): for each unit of `this + 0x40`, each sub unit whose definition's +0x33 (`is_rocket`) is set is taken out (`RemoveRegimentFromUnit`, `DisposeSubUnit`). A unit that lost one and has `regiments_count` 0 is taken off the list, `CUnit_ForgetCombat` (`0x5BFF00`, new), and `QueueUnitRemoval`.
 
 **Not established:**
-- When a posted `CDisbandCommand` executes relative to the hour it was posted in.
+- ~~When a posted `CDisbandCommand` executes relative to the hour it was posted in.~~ Section 3.13.
 - The bars at `0x1A88740` and `0x1A8874C` are taken from the record (0.1), not re-derived from their initialisers.
-- Whether an empty fleet left on a side's list changes that side's has-lost answer.
+- ~~Whether an empty fleet left on a side's list changes that side's has-lost answer.~~ Section 3.13.
 - What reads `CUnit +0x48`, which the deployment's destructor sets.
 - `CustomGame_ClearUnits` past `0x41BBCC` and its caller `0x41BE20`.
 - The two zero arguments of slot 12 in `ShatterUnit`'s cap.
+
+### 3.13 An emptied fleet in its battle, and when its disband runs
+
+*Read 2026-11-21; fragment `empty-fleet-in-battle.json`. Addresses are VAs. `confirmed` off the listing unless marked; single player (the mode 2 channel) for the timing.*
+
+**The hour's order.** `RunHourlyPass`'s calls in address order: `RunCountryHourlyPass` per country (`0x682833`), the unit fan-out (`0x682887`, `CUnit::UpdateHourly`), the country fan-out (`0x6828D4`), the AI trade (`0x6829DC`), province weather (`0x682A3B`), the province pass (`0x682A75`), `CCombatManager::Tick` (`0x682A90`). So the per-unit pass comes before the combats, and a fleet emptied by hour H's combat tick is first met by `UpdateHourly` in hour H+1.
+
+**The has-lost gate** (`0x56F1DE`, straight after the two `RemoveSpentSubUnits` calls):
+- `cmp byte [esi+0x2b], 0; jne` and `cmp dword [esi+0x20], 4; jl`, both to `0x56F351`.
+- The attacker's slot 16 at `0x56F1FA`: `CCombat::Conclude(combat, 1)`, then `CUnit::RetreatFromCombat(unit, side)` for each unit of `side + 0x40` inline (`0x56F212`-`0x56F21F`).
+- Else the defender's at `0x56F23F`: `Conclude(combat, 0)` and `CCombatant::RetreatAllUnits`.
+- Neither loop reads `regiments_count`.
+
+**What `HasLost` sums** (`0x5656F0`):
+- The dead byte +0xA8.
+- `CUnitList::GetTotalStrength(side + 0x40)` under `floor(10.5f)` = 10 (the float at `0x160A680`): every regiment's +0x5C over every unit. An empty unit adds 0.
+- Then, the combat's slot 12 agreeing, slot 23 `IsSpent` (`0x5656D0`, the base, held by `CNavalCombatant`): slot 22 under the 1000 at `0x170D520`.
+- Slot 22 is `CUnitList::AverageOrganisation` (`0x5D6710`):
+  - for each unit, `count = [unit+0x40]` and slot 20 (`0x5C6580`, the same body for `CNavy`);
+  - `sum += avg x count x 1000 / 1000`, `total += count`;
+  - then `sum x 1000 / (total x 1000)`, skipped where total is 0 (`0x5D6774`).
+  - Slot 20 answers 0 for a unit with no regiment without dividing (`0x5C65AA`).
+- So an empty fleet weighs nothing in either figure, and a side with no ship has strength 0 and has lost at the first test, the attacker before the defender.
+- Before the fourth hour nothing is asked.
+
+**`RetreatFromCombat` (`0x565760`) has no test of `regiments_count` either.**
+- Destination: `FindRetreatProvince`, or the unit's own province where the combat's is another (`0x56579D`).
+- The unit is taken off the side (slot 13, `0x5657F3`).
+- A null destination goes to `0x565B3C`: the message and `RemoveUnit(0, 1)`.
+- A fleet still in a combat that does not `WantsToDisengage` has only +0xAC, `disengage` = 1 and `retreat` set (`0x56581F`-`0x565841`).
+- Otherwise `CPathFind::Find`, and `RemoveUnit(0, 1)` where that is not 1 and the destination is not +0x130 (`0x5659EA`); else the path (`0x5C9AC0`) and `retreat`.
+- What `CPathFind::Find` answers for a fleet with no ship was not read. Its definition after `RebuildDefinition` is the null definition's copy: range and max_speed 0.
+
+**The other loops.**
+- `NavalStackingPositionPenalty` (`0x5D5B80`) adds `[[unit+0xC8]+0x178]` per unit. `RemoveRegimentFromUnit` calls `CUnit::RebuildDefinition` (`0x5BEB3B`), which resets to the all-zero definition and skips the divide at count 0 (the record's reading), so an empty fleet adds no hull.
+- `CNavalCombat::Tick`'s break-off loop (`0x57BAC6`-`0x57BB34`) sets or raises `disengage` on every unit of both lists and answers 1 at the first `WantsToDisengage`, with no test of ships.
+- The ship loops of `ApplyCombatModifiers`, `Attack`, `CollectTargets` and `AverageMaxSpeedOfEngaged` see no ship of it (the last two by the record's reading).
+
+**When the disband runs.**
+- The block at `0x5BA008`: +0x40 == 0, +0x159 clear, no upgrade line; then (the session's +0x34 == 1 and `played_countries_array[owner]` == 0) or (the unit's byte +4 clear and state +0xC34 == the owner's id). **No test of the unit's kind**: the slot 16 call just above it (`0x5B9FEE`) belongs to the transport-overload step and falls through to `0x5BA008` either way.
+- The command is posted to `in_game_screen` slot 18's session, `+0x38` slot 6 (`0x5BA262`-`0x5BA278`).
+- `Session::PumpCommands`, read from `0xA897B7`: channel slot 7; the guards +0x234 and +0x25E; the vector at session +0x44 cleared; the channel's pending list (slot 8) emptied into it (`0xA89800`-`0xA89825`). **Its begin and end are loaded once at `0xA89827`** into `[esp+0x10]`/`[esp+0x14]`, and the walk to `0xA89B3E` runs slot 14 and `Execute` (`0xA89940`) with +0x234 set around it.
+- A command posted inside an `Execute` goes to the channel's concurrent queue (`LoopbackCommandChannel::Post`, the record's reading) and is not reached by this walk.
+- `CInGameIdler::Update` pumps at `0x655AEF` and advances the clock at `0x656006` (`FINDINGS-startshares.md`, section 8). So the disband is queued ahead of the next `CHourlyTickCommand` and runs first in the next frame's pump.
+- **A fleet emptied in hour H's combat tick exists through all of hour H+1's passes, that hour's combat tick included, and is removed before hour H+2's tick**, by `CDisbandCommand::Execute`'s `RemoveUnit(1, 1)`. Its `LeaveAllCombats` reaches `CCombat::UnitLeaves` (`0x57AF70`), which concludes the combat against a side whose only unit it was (`0x57AF80`-`0x57AFC3`).
+
+So the hourly rule has two arms that differ by kind: `RunCountryHourlyPass` removes an empty **land** unit of a country nobody plays outright, officers flag clear (section 3.12; `FINDINGS-surrender.md`, C.5a), and this block posts a disband for an empty unit of **any** kind - which for a land unit of such a country finds nothing left to disband.
+
+**Not established:**
+- The pump's second loop over channel slot 20's list (`0xA89B4A` on).
+- The mode 0 and mode 1 channels (multiplayer).
+- What the unit's byte +4 is.
+- `CPathFind::Find` for a fleet with no ship.
+- What ends a naval battle left with an empty side list before its fourth hour.
+- Whether the side's per-type size (+0x74) is lowered when a ship is sunk.
+- The order of `RunHourlyPass`'s calls is address order and the record's; it was not walked on the graph.
+
+Index: `disasm.py 0x5656F0 0x70`, `0x565670 0x80`, `0x5D6710 0xd0`, `0x5C6580 0x70`, `0x56F1B0 0x110` (read from `0x56F1BF`), `0x565760 0x560`, `0x57AF70 0x130`, `0x57BA00 0x140`, `0x5D5B80 0x90`, `0x5B9FEC 0x230`, `0x5BA262 0x30`, `0x682820 0x280`, `0xA89600 0x720`, `0x64FBB1 0xc0`.

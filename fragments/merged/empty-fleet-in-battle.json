@@ -1,0 +1,77 @@
+{
+ "agent": "empty-fleet-in-battle",
+ "question": "Does an emptied fleet left on a side's list change who has lost a naval battle, and in which hour does the CDisbandCommand that CUnit::UpdateHourly posts for it execute",
+ "source": "reversing/findings/FINDINGS-effectrun.md",
+ "addresses": [
+  {
+   "rva": "0x1D6710",
+   "kind": "function",
+   "name": "CUnitList::AverageOrganisation",
+   "signature": "int* __stdcall CUnitList::AverageOrganisation(CUnitList* units@EAX, int* out@stack:4) @EAX",
+   "no_signature": null,
+   "comment": "The average organisation of the sub units of a list of units: each unit's own average (slot 20) times its count of sub units, summed, over the count of them all. The name is ours. See reversing/findings/FINDINGS-seabattle.md, section 5. **A unit with no sub unit weighs nothing**: its regiments_count (+0x40) is both the weight of its term and what it adds to the divisor, and slot 20 (CUnit::GetAverageOrganisation) answers 0 for it without dividing (the `test eax, eax; je` at 0x5C65AA). **A list with no sub unit at all answers 0** - the divide is skipped where the count is 0 (0x5D6774) - which CCombatant::IsSpent reads as spent. Arithmetic: sum += avg x (count x 1000) / 1000 for each unit, then sum x 1000 / (total x 1000), both through the 64-bit helpers, cut toward nought. See reversing/findings/FINDINGS-effectrun.md, section 3.13.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-seabattle.md",
+   "revises": "Adds to the comment only; name, signature and reading unchanged. What an empty unit and an empty list do was not said, and it is what decides whether an emptied fleet left on a naval side changes that side's has-lost answer: it does not.",
+   "evidence": "disasm.py 0x5D6710 0xd0: `mov ecx,[esi+0x40]` kept at [ebp-4], slot 20 through [edx+0x50], `imul eax,eax,0x3e8; imul ecx`, __alldiv by 1000, `add [ebx],eax; add [ebp+8],ecx` with ecx reloaded from [esi+0x40]; after the loop `test ecx,ecx; je 0x5D67A0` skips the divide. disasm.py 0x5C6580 0x70 for slot 20: sum of [regiment+0x60], then `mov eax,[ecx+0x40]; test eax,eax; je 0x5C65DB`. Wrong if slot 20 of CNavy were another body: vtable.py CNavy --all shows slot 20 = 0x5C6580, CUnit's."
+  },
+  {
+   "rva": "0x16F1DE",
+   "kind": "instruction",
+   "name": "CCombat_Tick_HasLostGate",
+   "signature": null,
+   "no_signature": null,
+   "comment": "`cmp byte ptr [esi+0x2b], 0; jne 0x56F351` then `cmp dword ptr [esi+0x20], 4; jl 0x56F351` inside CCombat::Tick: **the two tests of who has lost are asked only where the battle's byte +0x2B is clear and its duration is 4 or more**, straight after the two CUnitList::RemoveSpentSubUnits calls (0x56F1CC, 0x56F1D9). Attacker first (slot 16 at 0x56F1FA): CCombat::Conclude(combat, 1) and CUnit::RetreatFromCombat(unit, side) for every unit of its list, inline, answer 1. Else the defender (0x56F23F): Conclude(combat, 0), CCombatant::RetreatAllUnits, answer 1. **Neither loop tests the unit's count of sub units**, so a fleet whose last ship was taken out a few instructions above is retreated like any other. A side all of whose fleets are empty has lost here by CCombatant::HasLost's strength test (CUnitList::GetTotalStrength 0 under floor(10.5f) = 10, the float at 0x160A680), before IsSpent is asked; where both sides are empty the attacker is the loser, being asked first. Before the fourth hour nothing is asked and an empty side stays. See reversing/findings/FINDINGS-effectrun.md, section 3.13.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-effectrun.md",
+   "evidence": "disasm.py 0x56F1B0 0x110 read from the call at 0x56F1BF on (the first three lines of that listing are a misaligned start and were ignored): the two gates, the slot 16 calls through [eax+0x40], the pushes 1 and ebx (ebx is the null register: it is the comparand of the list walk at 0x56F20E) before 0x574580, the inline loop 0x56F212-0x56F21F calling 0x565760 and the call 0x565CA0 with edi = [esi+0x14]. disasm.py 0x5656F0 0x70 for HasLost; the float at 0x160A680 read as 10.5. Wrong if +0x20 were not the duration: taken from the record's CCombat::Tick entry."
+  },
+  {
+   "rva": "0x1BA008",
+   "kind": "instruction",
+   "name": "CUnit_UpdateHourly_EmptyUnitDisband",
+   "signature": null,
+   "no_signature": null,
+   "comment": "`cmp dword ptr [esi+0x40], ebx` inside CUnit::UpdateHourly: **the block that posts a CDisbandCommand for a unit with no sub unit**, reached on every path from 0x5B9FEC (a fleet's CheckTransportOverload comes just before). Gates: regiments_count (+0x40) 0, is_allowed_empty (+0x159) clear, no upgrade line (+0x298..+0x29C, 0x28 bytes each). Then either the session's byte +0x34 is 1 and played_countries_array[owner] is 0, or the unit's byte +4 is clear and CCurrentGameState +0xC34 equals the owner's id. The command (operator new 0x64, CDisbandCommand::CDisbandCommand at 0x5BA1C4) goes to in_game_screen slot 18's session, +0x38 slot 6 (0x5BA262-0x5BA278) - the channel's Post, which only queues. **So it executes at the next Session::PumpCommands, which is the next frame's**: the hourly tick is itself a command run from inside that pump, the pump walks a vector whose bounds it took before the first Execute (Session_PumpCommands_SnapshotBounds) and refuses to nest (+0x234). The disband was queued before CCurrentGameState::AdvanceClock could queue the next CHourlyTickCommand (the pump comes before AdvanceClock in CInGameIdler::Update), and the queue is first in first out, so it runs **before the next hour's tick**. A fleet emptied in hour H's combat tick is therefore met here in hour H+1 (RunHourlyPass_UnitFanOut comes before RunHourlyPass_CombatTick), stands through all of hour H+1's passes, that hour's combat tick among them, and is gone before hour H+2. Single player (the mode 2 channel); the other channels were not read. See reversing/findings/FINDINGS-effectrun.md, section 3.13.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-effectrun.md",
+   "evidence": "disasm.py 0x5B9FEC 0x230 and 0x5BA262 0x30: the three gates, `cmp byte ptr [eax+0x34], 1` on slot 18's answer, the played_countries_array read at 0x5BA0EA-0x5BA0FA setting bl, `cmp byte ptr [esi+4], 0` and `cmp [eax+0xc34], ecx` with ecx = [esi+0x128], the constructor call and the slot 6 call with the command pushed. The timing rests on Session::PumpCommands as read here (0xA897B7-0xA89B3E) and on the record's LoopbackCommandChannel::Post and ::Pump entries. Wrong if a command posted during an Execute could be reached by the same pump: its second loop over channel slot 20's list (0xA89B4A on) was not read, but Post pushes only to the concurrent queue at channel +0x7C, which only slot 7 pops, and slot 7 is called once, at the pump's head. A logging breakpoint on CDisbandCommand::Execute (0x5D9A40) against a count of RunHourlyTick entries would show it."
+  },
+  {
+   "rva": "0x282887",
+   "kind": "instruction",
+   "name": "RunHourlyPass_UnitFanOut",
+   "signature": null,
+   "no_signature": null,
+   "comment": "`call 0x68DFD0` inside RunHourlyPass: the fan-out of CUnit::UpdateHourly over every unit. **It comes before the combat tick** (RunHourlyPass_CombatTick, 0x682A90) and after RunCountryHourlyPass per country (0x682833), so within one hour the order is: each country's hourly pass, each unit's hourly pass, the country fan-out, the AI trade, the province weather, the province pass, the combats. What a combat does to a unit in hour H its own hourly pass first sees in hour H+1. See reversing/findings/FINDINGS-effectrun.md, section 3.13.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-effectrun.md",
+   "evidence": "disasm.py 0x682820 0x280, the calls in address order: 0x682833 call 0x4D8EB0, 0x682887 call 0x68DFD0, 0x6828D4 call 0x68E0B0, 0x6829DC call 0x68E190, 0x682A3B call 0x68E270, 0x682A75 call 0x49E600, 0x682A90 call 0x42FB70. That 0x68DFD0 is the unit fan-out is the record's (RunHourlyPass, ProcessUnitFunctor_start_for::execute); address order is execution order only if no backward jump reorders these blocks, which was not walked on the graph - the record's RunHourlyPass entry gives the same order."
+  },
+  {
+   "rva": "0x282A90",
+   "kind": "instruction",
+   "name": "RunHourlyPass_CombatTick",
+   "signature": null,
+   "no_signature": null,
+   "comment": "`call 0x42FB70` inside RunHourlyPass: CCombatManager::Tick, every combat's hour, **after** the unit fan-out (RunHourlyPass_UnitFanOut) and the province pass (0x682A75), with only 0x68A0A0(state) and the AI pass flags after it in the hour. See reversing/findings/FINDINGS-effectrun.md, section 3.13.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-effectrun.md",
+   "evidence": "The same listing as RunHourlyPass_UnitFanOut; CCombatManager::Tick's own record gives this address as its one caller."
+  },
+  {
+   "rva": "0x689827",
+   "kind": "instruction",
+   "name": "Session_PumpCommands_SnapshotBounds",
+   "signature": null,
+   "no_signature": null,
+   "comment": "`mov eax, [edi]; mov ecx, [edi+4]` inside Session::PumpCommands, edi = session +0x44: **the begin and end of the vector of commands to execute are taken once, into [esp+0x10] and [esp+0x14], before the first Execute**, and the walk (0xA89844-0xA89B3E) steps the first by 4 until it equals the second. The vector was filled just above (0xA89800-0xA89825) by emptying the channel's pending list (slot 8), which the channel's slot 7 filled at 0xA897C1. So a command posted from inside an Execute - anything the hourly tick posts - is not in this walk; it waits in the channel's queue for the next call of the pump. Nesting is refused: +0x234 is 1 around each Execute (0xA8985C, 0xA89942) and a pump entered with it set leaves at 0xA897CA. See reversing/findings/FINDINGS-effectrun.md, section 3.13.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-effectrun.md",
+   "evidence": "disasm.py 0xA89600 0x720, read from the entry to 0xA89B4A: `lea edi,[ebx+0x44]`, the clear at 0x4A8590, slot 8 through [edx+0x20], the move loop ending `cmp dword ptr [esi+8],0; jne`, the two loads and stores, `add eax,4; cmp eax,[esp+0x14]; jne 0xA89844`. Wrong if 0x86CC20 (the push into the vector, not read) could be reached again inside the walk; it is called only in the move loop above it."
+  }
+ ],
+ "struct_fields": [],
+ "vftable_slots": {},
+ "frontier": []
+}

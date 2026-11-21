@@ -198,6 +198,32 @@ A province's two base objects are separate (`CMapProvince +0x54` for wings, `+0x
 fleets), so ships do not crowd an airfield. Each is the province's, not a country's, so every
 unit based there is on its list whoever owns it - `inferred` from that, not watched.
 
+### 4.1 Whose units, and what widens the room (read 2026-11-21)
+
+Two points of section 4 were held as inference and are now read. Fragment `base-crowding-readers.json`.
+
+**The count walks the base object's own list, not the province's.** In `CUnit::RegainOrganisation` the base is `mov ebx, [edi+0x98]` (`0x5C6CD0`), the first node `mov eax, [ebx+4]` (`0x5C6CDE`), and the loop at `0x5C6CF0`-`0x5C6CFA` is `mov edx, [eax]; mov eax, [eax+8]; add ecx, [edx+0x40]` - each node's unit, its `regiments_count`, the next node - then `imul ecx, ecx, 0x3E8`. `CDistributeReinforcement::Distribute` has the same loop at `0x51BE7B`-`0x51BE90`. `CMapProvince +0x2B8`, the units standing in the province, is not touched by either. So a unit counts **where it is based**, wherever it is, and by the **number** of its ships or wings: no hull figure, no strength.
+
+**Nothing on the way tests an owner.** `CUnitBase::AddUnit` (`0x5D5520`) allocates a node and appends it; `CUnit::SetBase` (`0x5CDBE0`) finds the unit on its old base's list, removes it, stores the new base and calls `AddUnit`. Both were read whole and neither reads a country. The base object is the province's (`CMapProvince +0x54` for air units, `+0x58` for fleets), and a rebase may go to a friend's province (`FINDINGS-seaair.md`, sections 3 and 5), so **every country's units based there share the room**. This replaces "`inferred` from that, not watched" above: it is read, though still not watched. The seven call sites of `AddUnit` were listed (`findRefs.py --callers`) and not each read.
+
+**Both gates and both arms are the same in the two readers.** Not a land unit (slot 15) and a home base set; then slot 16 (`IsNaval`) takes `NavalBaseCapacity(base->slot0())`, slot 17 (`IsAir`) the air arm. The fleet's arm does not ask where the fleet is: a fleet at sea is slowed by its home port's crowding.
+
+**The air arm, and a carrier's group away from its carrier.** `base->slot1()` (`IsCarrier`) and `base->slot0() == unit->current_province_ptr (+0x130)` give `room = based` (`0x5C6D55`). Otherwise `room = base->slot0()->+0x304->+0x24` (`0x5C6D5D`-`0x5C6D6B`), with no null test - for an airfield its own working level, and for a carrier's group that is **not** in the carrier's province the working level of the air base of the province the carrier is in. `CProvince_ResetState` fills `+0x304` from the province's building array (`mov edx, [ecx+eax*4]; mov [ebx+0x304], edx` at `0x49694F`, the array at `+0x310` indexed by the air base definition's index), so the pointer is set for a sea province too; that its level there is 0 is `likely`, not read. With 0 the figure is `0 * 1000 / based = 0`, raised to the floor: **a carrier's group in the air away from its carrier regains at a quarter.** Not watched.
+
+**The airfield's room has nothing to widen it.** The air arm is those two loads and nothing else, in both readers. A search of the executable's strings for `base_eff` finds `naval_base_efficiency`, `NAVAL_BASE_EFFICIENCY`, `MODIFIER_NAVAL_BASE_EFFICIENCY` and `NAVAL_BASE_EFF_TECH` - the positive control - and no air counterpart.
+
+**The port's room: `naval_base_efficiency` is the technology key, read.** `NavalBaseCapacity` (`0x4A75D0`), whole:
+
+    room = NAVAL_BASE_EFFICIENCY (military +0x274, cached at 0x1BEBAB8) * province->naval_base (+0x300)->level_current (+0x24) / 1000
+    c    = CCountryTag::GetCountry(province + 0x334)                          ; the controller
+    room = room * (c->technology_status (+0xDF8)->+0x7C + 1000 + c->modifier values (+0xDA8)[+0x280]) / 1000
+
+Each step is an `imul` and an `__alldiv` by 1000, truncating. `+0x280` is entry 80 of the country's modifier values, `NAVAL_BASE_EFFICIENCY`. The level is `+0x24`, the level working (`FINDINGS-bombing.md`, section 13), read with no null test. `CTechnologyStatus +0x7C` is no longer "taken to be": `CTechStatistics::LoadKey` stores the key `naval_base_efficiency` (token `0x512`) at a technology's `+0x7C` (`FINDINGS-fieldmap.md`; `FINDINGS-uinumbers2.md`, section 4.1), and `CTechStatistics::AddScaled` (`0x5374F0 / 0x1374F0`, the name ours; `this` the country's status, the technology and a scale on the stack, `ret 8`; one caller, `CTechnologyStatus::ApplyTechnologyEffects` at `0x532B4D`) adds `technology->+0x7C * scale / 1000` into the status's `+0x7C` at `0x5377D2`-`0x5377ED`. The technology's sum and the modifier **add**, and the controller's are used, not the fleet's owner's. Nothing caps the sum either way.
+
+**The division and the clamp.** `based <= 0` leaves 1000. Otherwise `room * 1000 / based`, an `idiv` where it fits and the 64-bit helpers where not, signed and truncated; then held at most 1000 (`0x5C6DD1`) and then at least `floor(250.5f)` (`0x5C6DE5`-`0x5C6E08`; the cached 250 at `0x1A87710` in `Distribute`). A port bombed to nothing, or a controller whose technology and modifier sum to -1 or less, gives the floor.
+
+**Open**: the air base level of a sea province (`likely` 0, not read; one live read of a carrier group's regain away from its carrier would settle the quarter rate); the seven callers of `CUnitBase::AddUnit`, not each read; nothing here watched in a running game.
+
 ## 5. A change of law
 
 `CChangeLawCommand::Execute` (`0x54EF60 / 0x14EF60`), after it has put the law in its group and
