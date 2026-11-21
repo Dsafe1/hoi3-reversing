@@ -1758,3 +1758,34 @@ which is the likely source (`inferred`).
 **Not done**: nothing here says OpenHOI3's filling is the original's rule for rule beyond the passes where the two
 agree exactly - the first three for Hamhung, the first 36 to 45 for the lumps logged; a run of the original with its
 weather put into OpenHOI3 (or its mud read at the filling and given to `supplypass`) would be the like-for-like.
+
+## 155. Germany's supply stockpile from one save, run three times: the original's own spread (measured, 2026-11-21)
+
+**Question**: is a Germany holding about three times the Ireland game's supplies by July 1937 a rule the original keeps,
+or one path of many? The Ireland game has no save between `Ireland1936_03_11_04` and `Ireland1937_07_05_02`.
+
+**Done**: `Ireland1936_03_11_04.hoi3` loaded three times on the running game (relaunched each time, `hoiLoadSave`), run
+to 1936.12.1.4 at full speed with nothing armed but the stop, and saved. Germany's capital pool and its supply sales,
+split by which side of each route proposed it (a route's `from`; the save's `trade_from` is what `from` hands over,
+goods in the order supplies, fuel, money, crude oil, metal, energy, rare materials):
+
+| run | Germany's supplies | sold on its own routes | sold on buyers' routes | the Soviet Union's own purchases |
+| --- | --- | --- | --- | --- |
+| 1 | 18,311 | 20 | 35 | 40 |
+| 2 | 20,071 | 51 | 20 | 5 |
+| 3 | 15,150 | 40 | 45 | 20 |
+
+The Ireland game itself, from the same save, has the Soviet Union proposing buys of 74 to 88 a day through December
+1937 and Germany at 8,486 on 1937.7.5, mostly on buyers' routes. **The original parts from itself on the third day**: a
+probe on `CTradeAction::Apply` (`probes/hoitradeapply.lua`) in two runs from this save has the Soviet Union's first action
+on 13 March at hour 1 a cancellation of its purchase from Japan in one and a sale of rare materials to Germany in the
+other. What a trading turn reads is the same: `CResourceValues::GetResourceValues` for the Soviet Union at that hour
+(`probes/hoiresvalues.lua`) gives money -0.147, metal 96.215, energy 210.013, rare materials 4.549 and crude oil 8.838
+as its balances. Over 61 days the Soviet Union acts on 12 days, cancelling seven of its supply purchases and proposing
+four new ones of 15 to 20 a day, in the run logged.
+
+**What it shows**: the stockpile a great power ends with after months of AI trading is one draw of a wide spread, decided
+by which side of each supply sale proposes first - a route is exchanged in its proposer's day and the sliders weighed
+last in the seller's own day (sections 140 and 141), so sales on a seller's own routes raise its supply need and sales
+on buyers' routes do not. A single run of the original is no measure of where the AI's economy settles. `confirmed` for
+the three runs; the spread's width beyond three runs is not measured.
