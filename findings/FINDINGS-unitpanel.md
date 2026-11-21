@@ -340,8 +340,47 @@ spelt so), those that are not 0, in that order, with `, ` between - "2 Corps, 1 
 
     height = the label icon's height + min( rows * a row's height, the window's height - the label's )
 
-with the label `bg_label_brigade` or `children_label_bg`. A fleet with fewer than three
-ships gets twice the room in the brigades' window; why was not read.
+with the label `bg_label_brigade` or `children_label_bg`. ~~A fleet with fewer than three
+ships gets twice the room in the brigades' window; why was not read.~~
+
+**Read again on 2026-11-21, and the brigades' window does two things more**
+(`CWindowForSubUnitsEntry::GetSize`, `0x754230`, read whole). The rewrite showed a BlackICE fleet
+of nine ships as seven rows over a strip of nothing: BlackICE's `sup_subunits` is 273 high and its
+`list` 226, where Their Finest Hour's are 176 and 176.
+
+1. **It resizes its own list as it answers.** After the min it calls `ListBox_GetContentSize`
+   (`0x6A90A0`) for the list's width and then `GuiListBox::SetSize` (`0x679400`) with that width
+   and the min as the height (`0x7543E6`..`0x7543FC`). `SetSize` stores the size, resizes the
+   scrollbar to the height, and in the rows mode counts the rows again -
+   `(int)(height / the first entry's height)` - and sets the scrollbar's range. **So how many rows
+   show before the list scrolls is `(the window's height - the label's) / a row's height`, and the
+   height the file gives the list plays no part once it has a row**: five in Their Finest Hour
+   either way (160 / 32), eight in BlackICE (257 / 32) where its list's own 226 would give seven
+   and leave 31 units of the window empty. With no row the function returns before the resize.
+   `confirmed`
+2. **The doubling is by what the fleet carries, not by its ships.** The room - the window's height
+   less the label's - is doubled where the unit is a fleet (its slot 16) and
+   `carried < 3` (`0x7543B5`..`0x7543D9`), with
+
+       carried = the unit's carrying list's count (+0x2EC)
+               + for each ship whose definition's carrier_size (+0x190) is above 0,
+                 the count of air units aboard it (+0xE4)
+
+   which is the number of rows `CWindowForLoadedUnitsEntry` shows for it (`FINDINGS-transport.md`,
+   section C.2). So a fleet with little aboard, whose list of what it carries is short, has ten
+   rows of ships in Their Finest Hour and sixteen in BlackICE. `confirmed` for the arithmetic;
+   that `+0x2EC` and `+0xE4` are those counts is from the lists' places in `FINDINGS-transport.md`.
+
+**The other two do neither.** `CWindowForChildUnitsEntry::GetSize` (`0x755C70`) and
+`CWindowForLoadedUnitsEntry::GetSize` (`0x757B50`) are the same sum with no call of `SetSize` and
+no doubling, so their lists keep the heights their files give. *Negative control*: neither range
+holds a call of `0x679400`; *positive control*: the same look finds it at `0x7543FC`. The min is
+signed and not floored at nought: BlackICE's `sup_children` declares a height of 0, which by this
+sum would answer the label's height less itself. What the window's slot 24 answers for such a
+window was not read, so that is not followed up.
+
+**Hardcoded**: the resize, the doubling and its 3. **Mod-able**: the window's `size` and the
+label's sprite in `single_unitpanel.gui`, and a row's height in `subunit_entry`.
 
 `CChildUnitEntry` (constructor `0x74B490`, update `0x74BA10`), the window `childunit_entry`:
 
