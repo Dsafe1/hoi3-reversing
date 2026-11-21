@@ -254,6 +254,23 @@ Joiners other than the two principals get no `OnDiplomacyChanged`; their units f
 hour, when `CheckOrderAndCombat` runs `CheckForCombat`. A country not at war has
 `CCountry_RevertDisallowedLaws` (inferred) post law changes for laws whose `allow` fails.
 
+**What the trespassing byte changes, site by site** (read 2026-11-21 for OpenHOI3's `war.md`; `confirmed`
+on the listing, found by a scan for byte accesses at `+0x1A8` and each read in its function). Outside the
+AI there are four readers:
+
+| where | VA | what |
+| --- | --- | --- |
+| `CUnit::CanEngage` | `0x5C025D`-`0x5C028B` | false where **`this`** trespasses. Where **`other`** does: false unless there is a war between the two - `this`'s status towards other's owner with `+0x20` set, or `+0x24` covering other's province (`UndeclaredWarCoversProvince`). The rebels, at war by no status, so never engage a trespasser |
+| `CCombatManager::CheckForCombat` | `0x430A38` | the capture step is skipped: a trespasser takes no province. Tested with "has a battle", before the land, retreat and land-unit tests |
+| `CUnit::MovementSpeedModifier` | `0x5C8E4C` | the fuel term is skipped, as for a unit retreating: **not** "full speed" - every other term of the modifier still applies |
+| `CArmy::MayStandIn` | `0x5CE315` | already recorded: yes outright into land whose owner owns the province the unit is in |
+
+`CUnitList::AllHostileTo` (rva `0x1D5E20`) carries the same three instructions as `CanEngage`, inlined, and
+`BuildSpeedModifierTooltip` (rva `0x1C82A0`) the speed's. `CMapProvince::CanUnitReach` (`0x5C78A9`) hands the
+byte to `CMapProvince_LandReachByArea`. The AI's readers are in `FINDINGS-moving.md` and
+`FINDINGS-liveread.md`, section 47. So the earlier "full speed" above means only that want of fuel does
+not slow it.
+
 **The AI's broadcast.** Each new pair goes out on listener channel 0x15 to slot 41 of every subscriber
 (`BroadcastToListeners2`): `CAIForeignMinister` (OnWar -> Lua `ForeignMinister_OnWar`, **empty in Their
 Finest Hour**) and `CAIEspionageMinister` (an empty stub). `CGameState::StartAI` replays it for every
