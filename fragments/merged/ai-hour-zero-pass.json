@@ -1,0 +1,116 @@
+{
+ "agent": "ai-hour-zero (fact-base reading agent, 2026-11-21): the AI's one pass between a new game's entry and its first hourly tick",
+ "question": "What does the AI do between a new game being entered and the first hourly tick, in what order and with which draws, and are its commands run before the first tick?",
+ "source": "reversing/findings/FINDINGS-startshares.md",
+ "addresses": [
+  {
+   "rva": "0x262FA0",
+   "kind": "function",
+   "name": "CInGameIdler::IsGameReady",
+   "signature": "bool __thiscall CInGameIdler::IsGameReady(CInGameIdler* this)",
+   "no_signature": null,
+   "comment": "**Slot 57 of CInGameIdler, and the one test between a frame and its AI pass.** 0x662FA0 to the bare `ret` at 0x662FC9, three exits: false while top_bar (+0x1318) is null; else true where the in-game lobby (+0x1CD0) exists with its byte +0xF5 set; else `multiplayer (+0x68) == 0`. top_bar is stored once, at 0x65D73C in CInGameIdler::Enter, after a new game's two days and with no jump over it, so in single player this answers false only before Enter has built the interface and true on every frame after. CInGameIdler::Update calls it at 0x656023 (Update_AIPassGate). The name is ours (likely, from what it gates: Update's AI pass and, by the record's top_bar comment, the daily pass's adding of ministers on their start date); the body is read whole. See reversing/findings/FINDINGS-startshares.md, section 10.",
+   "confidence": "inferred",
+   "source": "reversing/findings/FINDINGS-startshares.md",
+   "evidence": "disasm.py 0x662FA0 0xa0: cmp dword [ecx+0x1318],0 / jne / xor al,al / ret; mov eax,[ecx+0x1CD0] / test / je; cmp byte [eax+0xF5],0 / je; mov al,1 / ret; cmp byte [ecx+0x68],0 / sete al / ret, then six int3 and a fresh SEH prologue at 0x662FD0. vtable.py --holding 0x662FA0: one table, CInGameIdler slot 57. fieldchain --field 0x1318: the only stores are the constructor's zero (0x6480A9) and Enter's 0x65D73C. Body confirmed; only the name is inferred. Wrong if another store to +0x1318 nulls the top bar during play."
+  },
+  {
+   "rva": "0x256023",
+   "kind": "instruction",
+   "name": "Update_AIPassGate",
+   "signature": null,
+   "no_signature": null,
+   "comment": "`call [vftable+0xE4]` (slot 57, CInGameIdler::IsGameReady) then `test al, al; je 0x65644F` - **the only test between a frame of CInGameIdler::Update and CGameState::RunAIPass at 0x656278, and it does not ask the pause.** Between 0x65600B and 0x656278 the other branches are the once-a-process multiplayer kick (`cmp byte [0x1BEA470], 0` at 0x65602D, `cmp byte [idler+0x68], 0` at 0x65603A - single player skips to 0x6561EB) and the inlined game-state accessor. So in single player every frame after Enter offers the AI pass, paused or not, and RunAIPass's own latch (ai_pass_done, +0xC68) is what makes it once an hour. **After a new game's entry the latch is clear** - the entry's own RunHourlyPass (the tail of RunSupplyAndConvoyIterations) clears it at 0x682B1D - **so the first frame runs one AI pass at the start hour, hour 0, with the clock standing**: Enter leaves the game paused (Enter_SetPaused) and Update_ClockPauseGate keeps AdvanceClock from posting an hour. Its commands go on the session's queue and are run by the next frame's CInGameIdler_PumpSessions (0x655AEF), before any hourly tick can have been posted. A loaded game gets two passes at the save's hour: Enter's own serial loop (Enter_ProcessAIOnLoadOnly) and this one, the latch having been cleared by CGameState::ResetSession (ResetSession_ClearAiPassDone). See reversing/findings/FINDINGS-startshares.md, section 10.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-startshares.md",
+   "evidence": "disasm.py 0x655AEF 0x7a0 filtered to call/jcc/cmp/test, and 0x655FEA 0x50, 0x65619C 0x58, 0x656265 0x20: mov eax,[edx+0xE4] / mov ecx,ebx / call eax / test al,al / je 0x65644F at 0x656013-0x656027; push eax / call 0x683080 at 0x656277. No branch between 0x655AF4 and 0x655F4F leaves the stretch (every jcc target printed is local). fieldchain --field 0xC68: writers are 0x67C5DF (ResetSession), 0x67D480 (the constructor), 0x6829E4 and 0x682B1D (RunHourlyPass), 0x683116 (RunAIPass); 0x51836B is another class's. Measured: the bookmark start saves of 1941.6.22, 1941.12.11, 1943.2.1 and 1944.6.20 (saved paused on the first screen) hold Vichy's leadership shares moved off 0.25 x 4 and no other country's - see CInGameIdler_Ctor_StartAI. Wrong if a start save taken on the first screen shows no AI command's result."
+  },
+  {
+   "rva": "0x255F4F",
+   "kind": "instruction",
+   "name": "Update_ClockPauseGate",
+   "signature": null,
+   "no_signature": null,
+   "comment": "`cmp byte ptr [ebx+0x12D8], 0; jne 0x65600B` - **the pause gates the clock and nothing else in the frame**: while paused (+0x12D8) CInGameIdler::Update jumps over CCurrentGameState::AdvanceClock (0x656006) to the store of this frame's time (+0x1930), so no CHourlyTickCommand is posted. The pump of the command queue (0x655AEF, above it) and the AI pass (0x656278, below it) are not behind it. So commands posted while the game stands paused - the entry's, and the first frame's AI pass's - are still executed, on the next frame. See reversing/findings/FINDINGS-startshares.md, section 10.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-startshares.md",
+   "evidence": "disasm.py 0x655F3E 0x20 and 0x655FEA 0x50: the clock's slot 5 call at 0x655F49, fstp [esp+0xC], cmp byte [ebx+0x12D8],0 / jne 0x65600B; 0x656006 call 0x681130; 0x65600B mov edx,[ebx] ... movss [ebx+0x1930],xmm0. The record's field CInGameIdler +0x12D8 `paused` agrees (confirmed in the running game 2026-11-10). Wrong if AdvanceClock had a second caller - findRefs gives the one."
+  },
+  {
+   "rva": "0x25C737",
+   "kind": "instruction",
+   "name": "Enter_SetPaused",
+   "signature": null,
+   "no_signature": null,
+   "comment": "`mov byte ptr [ebx+0x12D8], 1` in CInGameIdler::Enter - **every game comes up paused, a new one and a loaded one alike**: the store sits before the new-game/load branch at 0x65C7F0 (`mov cl, [state+0xD9C]`; `jne 0x65CC6E` at 0x65C7FC skips the two days for a load) and no forward jump in Enter passes over it. A second store at 0x6606E8 is under multiplayer (+0x68). With Update_ClockPauseGate this is why no hourly tick can be posted in the first frame, so the first frame's AI pass (Update_AIPassGate) and the next frame's drain of what it posted both come before the first tick. See reversing/findings/FINDINGS-startshares.md, section 10.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-startshares.md",
+   "evidence": "A linear decode of Enter from its entry (disasm.py 0x65A2B0 0x7db0, 7361 instructions, ends on the int3 run at 0x66205D) and a scan of it for a jcc/jmp whose source is below 0x65C737 and whose target is above it: none. The same scan finds the load branch 0x65C7FC -> 0x65CC6E over both RunDailyPass (0x65CB2E) and RunSupplyAndConvoyIterations (0x65CC64) (positive control). Wrong if a callee between clears +0x12D8 again: its stores are 0x6467C3, 0x64C423, 0x64C473 (TogglePause/pause handlers), 0x65C737, 0x6606E8 and 0x663120."
+  },
+  {
+   "rva": "0x24921B",
+   "kind": "instruction",
+   "name": "CInGameIdler_Ctor_StartAI",
+   "signature": null,
+   "no_signature": null,
+   "comment": "`call CGameState::StartAI` in the CInGameIdler constructor (0x6474A0) - StartAI's one caller, and no jump of the constructor passes over it. **So every country's CEU3AI and its ministers are made when the in-game screen is constructed, before CInGameIdler::Enter, for a new game and a load alike**, and the ministers' Enable draws (CEU3AI::CreateMinisters: foreign, production, espionage, tech, politics; % 3 + 1 but the espionage minister's % 10 + 1) are the AI generator's (CGameState +0x124) first draws of the process, in the country list's order with `---` first. Nothing of this is saved: a load makes them again. **Measured for a new game** (the record had only a load's): with the generator seeded 5 - the seed found on the maintainer's machine, FINDINGS-liveread.md section 106 - and Ireland played and drawing nothing, the one tech minister of the hour-0 class (list index % 24 == 21: VIC, OMN, TIB, BRA) with countdown 1 is Vichy's, and in eight bookmark start saves Vichy's are the only leadership shares ever moved (in the four where Vichy exists), Oman's, Tibet's and Brazil's never; and New Zealand's politics minister (index 79, hour (79 + 17) % 24 = 0) has countdown 1. Not skipping the played country gives Vichy 3 and New Zealand 2. See reversing/findings/FINDINGS-startshares.md, section 10.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-startshares.md",
+   "evidence": "findRefs --callers 0x683140: one, 0x64921B; the record places 0x24921B in CInGameIdler::CInGameIdler (0x2474A0, one caller 0x6F1144). A linear decode of the constructor from its entry and the same jump scan as Enter_SetPaused: no jump over 0x64921B. findRefs --callers 0xAA2BF0 (MT19937Seed): 16, of which only 0x67D733 (the CGameState constructor) and 0x6805A3 are in the game state's code; none in CGameState::ResetSession (0x67BAF0-0x67CAA7), so a second game in one process goes on in the same stream. The measurement: scratchpad aigen.py (the record's MT19937 with its arithmetic shifts and its signed-odd twist) against Germany1936_01_01_00 and the seven Ireland*_00 start saves' `leadership` blocks. Confirmed for the call site and its place; the seed-5 fit is a measurement on one machine's saves and would be wrong for a game state made at another whole second."
+  },
+  {
+   "rva": "0x283241",
+   "kind": "instruction",
+   "name": "StartAI_UnplayedOrLocalPlayerGate",
+   "signature": null,
+   "no_signature": null,
+   "comment": "`cmp byte ptr [eax+0x34], 0; jne 0x683262` on the session (in_game_screen slot 18), reached only where played_countries_array[i] (+0xBCC) is null, and otherwise `cmp [state+0xC34], country->id; jne 0x6834C8` - **CGameState::StartAI does not give every country a CEU3AI: a country nobody plays gets one where this machine may post (session +0x34 - single player or the host), and any other country only when it is the local player's.** Then, with a scenario set (+0xD0C), only a country on the scenario's list (+0x88, nodes of {?, id, ?, next}). In single player that is every country, the played one included; the played country's ministers are then CEU3AI::CreateMinisters' business. Refines the record's 'walks every country'. See reversing/findings/FINDINGS-startshares.md, section 10.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-startshares.md",
+   "evidence": "disasm.py 0x6831FD 0x110: mov eax,[ebx+0xBCC] ... mov eax,[eax+esi*4] / test eax,eax / jne 0x683247; in_game_screen (+0xBE8) slot 18 ([edx+0x48]) / cmp byte [eax+0x34],0 / jne 0x683262; 0x683247 country = [[ebx+0xBBC]+edi], cmp [ebx+0xC34],[country+0xCA8] / jne 0x6834C8; 0x683262 the scenario walk; 0x6832A1 push 0x12C, new, CEU3AI::CEU3AI(country+0xCA4, +0xCA8) at 0x6832DB, stored at country+0x1D8 (0x6832FD). Wrong if +0xBCC is not the played-countries array (the record's name for it)."
+  },
+  {
+   "rva": "0xDC6E5",
+   "kind": "instruction",
+   "name": "RunHourlyAITrade_InGameGate",
+   "signature": null,
+   "no_signature": null,
+   "comment": "`cmp byte ptr [esi+0xDA4], 0; je 0x4DC7E5` - **the AI's trade rolls and its Lua are behind in_game**, and the two MT19937 draws on the AI generator come after this test and the `country->ai (+0x1D8) != 0` test at 0x4DC6F5. in_game is set at 0x65D126, after a new game's two days and its entry hour, so **the hourly pass the entry runs (hour 0's slice of the country list: `---`, REB and the next two) draws nothing and trades nothing**: a new game's first trade is the first played hour's slice, and the countries of hour 0's slice first trade a day later. It also means the entry takes no draw on the AI generator here, which the ministers' countdowns (CInGameIdler_Ctor_StartAI) rest on. See reversing/findings/FINDINGS-startshares.md, section 10.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-startshares.md",
+   "evidence": "disasm.py 0x4DC66B 0x130 filtered: the inlined accessor, then cmp byte [esi+0xDA4],0 / je 0x4DC7E5 at 0x4DC6E5; cmp [ecx+0x1D8],ebx / je 0x4DC7E5; the local player's tests; call GetThreadLuaState at 0x4DC724, with the record's two draws after it. Wrong if a path reaches 0x4DC724 from above 0x4DC6E5 - the three jumps to it (0x4DC710, 0x4DC718 and fall-through) are all below the test."
+  },
+  {
+   "rva": "0x27C5DF",
+   "kind": "instruction",
+   "name": "ResetSession_ClearAiPassDone",
+   "signature": null,
+   "no_signature": null,
+   "comment": "`mov byte ptr [ebx+0xC68], 0` in CGameState::ResetSession - **the AI's hourly latch (ai_pass_done) is cleared by the reset every load begins with**, as the constructor clears it (0x67D480). That is why a loaded game, which runs no hourly pass while it is entered, still gets an AI pass in its first frame on top of Enter's own serial one (Enter_ProcessAIOnLoadOnly): two passes at the save's hour, each counting every minister's countdown down. A new game needs neither clear: its entry's own RunHourlyPass clears the latch at its end (0x682B1D). The record's 'a byte-exact sweep finds no other clear' on RunAIPass and the field missed these two. See reversing/findings/FINDINGS-startshares.md, section 10.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-startshares.md",
+   "evidence": "fieldchain --field 0xC68 lists the byte stores 0x67C5DF (in 0x67BAF0, ResetSession, which ends at 0x67CAA7), 0x67D480 (in 0x67D070, the constructor), 0x6829E4 and 0x682B1D (RunHourlyPass) and 0x683116 (RunAIPass); EBX is the state in ResetSession by the record's reading of its head (`mov byte [ebx+0xD9C], 0` at 0x67BB26). Measured by the record: a load's 204 ProcessAI calls for 102 countries before the first hour. Wrong if EBX is not the state at 0x67C5DF."
+  },
+  {
+   "rva": "0x49D621",
+   "kind": "instruction",
+   "name": "AIForeignMinister_SkipFirstWork",
+   "signature": null,
+   "no_signature": null,
+   "comment": "`cmp byte ptr [ebx+0x70], 0` with `mov dword [ebx+0x30], 1` and `je 0x89D64B` after it, the taken-not arm `mov byte [ebx+0x70], 0` and the epilogue - **a foreign minister's first DoWork only re-arms its countdown and clears the byte the constructor set, before the hour test at 0x89D64B**. So in the one AI pass of a new game's hour 0 no foreign minister can act: one whose countdown was drawn 1 spends its skip there and first works at its own hour, (id + 13) % 24, of the first day (never hour 0 again that day); one drawn 2 or 3 spends it in the second or third hour. In a load's two passes a countdown of 1 spends the skip in Enter's pass and can work in the first frame's. See reversing/findings/FINDINGS-startshares.md, section 10.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-startshares.md",
+   "evidence": "disasm.py 0x89D600 0x90: cmp byte [ebx+0x70],0 at 0x89D621; mov dword [ebx+0x30],1 at 0x89D62D; je 0x89D64B; mov byte [ebx+0x70],0; the epilogue and ret at 0x89D64A; 0x89D64B mov eax,[ebx+0x38] / add eax,0xD / idiv 24 against (tick - 0x29C55C0) % 24 / jne 0x89DCD5. And CAIAgent::Update (disasm.py 0x89CA90 0x40): dec dword [esi+0x30] / jne / call slot 10 - so a countdown of n first calls DoWork in the n-th pass. Wrong if another writer sets +0x70 again."
+  }
+ ],
+ "struct_fields": [],
+ "vftable_slots": {
+  "CInGameIdler": {
+   "57": {
+    "name": "IsGameReady",
+    "signature": "bool __thiscall IsGameReady(CInGameIdler* this)"
+   }
+  }
+ },
+ "frontier": []
+}

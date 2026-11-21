@@ -1,0 +1,185 @@
+{
+ "agent": "officers-writers",
+ "question": "What changes a country's officers (CCountry +0xC4) besides what is already known - and does anything spend, cap or decay them day by day?",
+ "source": "reversing/findings/FINDINGS-officers.md",
+ "addresses": [
+  {
+   "rva": "0x17C50",
+   "kind": "function",
+   "name": "CCountry::SetOfficers",
+   "signature": "void __thiscall CCountry::SetOfficers(CCountry* this, CFixedPoint officers)",
+   "no_signature": null,
+   "comment": "`this->officers (+0xC4) = officers`, thousandths, **with no floor and no cap**; `ret 4`. The whole function is `push ebp; mov ebp,esp; mov eax,[ebp+8]; mov [ecx+0xc4],eax; pop ebp; ret 4`. Two callers, both in COfficersChange::Apply (0x5F16FD forward, 0x5F171F backward), so it runs only for the history key `officers`. In no virtual table and its address is taken nowhere in .text. The name is ours. See reversing/findings/FINDINGS-officers.md, section 2.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-officers.md",
+   "evidence": "disasm.py 0x417C50 0x10 - six instructions to the ret 4. findRefs --callers 0x417C50: two, 0x5F16FD and 0x5F171F, each with ecx loaded from the entry's country (+0xC). vtable.py --holding 0x417C50: no table; findRefs --address 0x417C50: 0 references. Wrong if a caller passes something that is not a CCountry in ecx."
+  },
+  {
+   "rva": "0x3A680",
+   "kind": "function",
+   "name": "CCountry_AddOfficers",
+   "signature": "void __stdcall CCountry_AddOfficers(CCountry* country@EAX, CFixedPoint delta@stack:4)",
+   "no_signature": null,
+   "comment": "`country->officers (+0xC4) += delta`, then held at 0 from below (`cmp [eax+0xc4],0; jge; mov [eax+0xc4],0`); no cap. The country arrives in EAX, the signed delta - thousandths - on the stack, `ret 4`. Two callers, both in CSplitTroopsEffect::Execute: 0x9BB637 takes a unit's officers times the giver's OfficerRatio off the giver, 0x9BB661 adds the same figure to the recipient. The entry for that effect already cites this function by its rva, 0x3A680. In no virtual table, address taken nowhere. The name is ours. See reversing/findings/FINDINGS-officers.md, section 2.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-officers.md",
+   "evidence": "disasm.py 0x43A680 0x30 - nine instructions to the ret 4, thirteen int3 after. findRefs --callers 0x43A680: 0x9BB637 and 0x9BB661; at the first eax = ebx (the source country) and the pushed value is negated, at the second eax = the country array (state +0x16C) indexed by scope +0x14. Wrong if either caller's eax is not a CCountry."
+  },
+  {
+   "rva": "0x1F1640",
+   "kind": "function",
+   "name": "COfficersChange::COfficersChange",
+   "signature": "COfficersChange* __thiscall COfficersChange::COfficersChange(COfficersChange* this, CCountry* country)",
+   "no_signature": null,
+   "comment": "CCountryHistoryEntry's constructor (0x5EEA40) with the country, then the class's table (0x15C9A54), +0x10 = 0 and +0x14 = 0. `ret 4`. One caller: CCountryHistory::LoadEntry's `officers` case at 0x5EDC88, on 0x18 bytes from operator new (0x5EDC53). See reversing/findings/FINDINGS-officers.md, section 2.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-officers.md",
+   "evidence": "disasm.py 0x5F1640 0x60: call 0x5EEA40, mov [ecx],0x15C9A54, two zero stores at +0x10 and +0x14, ret 4. findRefs --address 0x15C9A54 gives this one store; findRefs --callers 0x5F1640 gives 0x5EDC88. switchmap.py 0x5ECA90 prints `officers 1346 COfficersChange`."
+  },
+  {
+   "rva": "0x1EC890",
+   "kind": "function",
+   "name": "COfficersChange::GetSaveToken",
+   "signature": "SaveToken __thiscall COfficersChange::GetSaveToken(COfficersChange* this)",
+   "no_signature": null,
+   "comment": "Slot 6: answers 0x542, `officers`. Bare `ret` at 0x5EC89F; COfficerRatioChange's sits on the next byte, with no padding between.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-officers.md",
+   "evidence": "disasm.py 0x5EC890 0x20: mov eax,0x542; ret. ghidra/saveTokens.json 1346 = officers. vtable.py --holding 0x5EC890: COfficersChange slot 6 only."
+  },
+  {
+   "rva": "0x1F16A0",
+   "kind": "function",
+   "name": "COfficersChange::Apply",
+   "signature": "void __thiscall COfficersChange::Apply(COfficersChange* this, bool forward)",
+   "no_signature": null,
+   "comment": "**`officers = N` in a country's history sets the pool outright.** Slot 7, one holder. Forward: +0x14 = the country's officers (CCountry +0xC4), then CCountry::SetOfficers(country, +0x10). Backward: SetOfficers(country, +0x14). No floor, no cap, and the units' officers are not looked at - but in a new game CInGameIdler::Enter's sum over the order of battle (0x65B651) is added on top afterwards, the history having been applied first. `ret 4` at 0x5F1727. N is read by ParseFixedPoint, so thousandths. No country file of Their Finest Hour or of BlackICE uses the key (grep of both history/countries folders, 2026-11-21). See reversing/findings/FINDINGS-officers.md, section 2.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-officers.md",
+   "evidence": "disasm.py 0x5F16A0 0x90, read whole: the forward arm copies [country+0xC4] through 0x417990 into this+0x14 and calls 0x417C50 with this+0x10; the backward arm calls it with this+0x14. vtable.py --holding 0x5F16A0: COfficersChange slot 7 only. That the history is applied before Enter's sum is the order CInGameIdler::Enter's entry gives (LoadOobFile at 0x65B4EC, the sum at 0x65B651) and was not traced further - wrong if the history entries of the start date are applied after 0x65B651."
+  },
+  {
+   "rva": "0x1F19A0",
+   "kind": "function",
+   "name": "COfficerRatioChange::COfficerRatioChange",
+   "signature": "COfficerRatioChange* __thiscall COfficerRatioChange::COfficerRatioChange(COfficerRatioChange* this, CCountry* country)",
+   "no_signature": null,
+   "comment": "CCountryHistoryEntry's constructor with the country, then the class's table (0x15C9A78). One caller: CCountryHistory::LoadEntry's `officers_ratio` case at 0x5EDE2C, on 0x18 bytes from operator new (0x5EDDF7), the value read by ParseFixedPoint at 0x5EDDF2 and stored into +0x10 by 0x5FE270. See reversing/findings/FINDINGS-officers.md, section 5.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-officers.md",
+   "evidence": "findRefs --address 0x15C9A78 gives the one store at 0x5F19B8 in the function starting 0x5F19A0; findRefs --callers 0x5F19A0 gives 0x5EDE2C. switchmap.py 0x5ECA90 prints `officers_ratio 1347 COfficerRatioChange`. Only the first twelve instructions were listed; the two zero stores are taken from the sibling constructor's shape and not read here."
+  },
+  {
+   "rva": "0x1EC8A0",
+   "kind": "function",
+   "name": "COfficerRatioChange::GetSaveToken",
+   "signature": "SaveToken __thiscall COfficerRatioChange::GetSaveToken(COfficerRatioChange* this)",
+   "no_signature": null,
+   "comment": "Slot 6: answers 0x543, `officers_ratio`. Bare `ret` at 0x5EC8AF; abuts COfficersChange's above and CThreatChange's below.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-officers.md",
+   "evidence": "disasm.py 0x5EC890 0x20: the second body is mov eax,0x543; ret. ghidra/saveTokens.json 1347 = officers_ratio. vtable.py --holding 0x5EC8A0: COfficerRatioChange slot 6 only."
+  },
+  {
+   "rva": "0x1F1A00",
+   "kind": "function",
+   "name": "COfficerRatioChange::Apply",
+   "signature": "void __thiscall COfficerRatioChange::Apply(COfficerRatioChange* this, bool forward)",
+   "no_signature": null,
+   "comment": "**`officers_ratio = N` in a country's history writes CCountry +0x1C**, which settles the loader's case FINDINGS-unitstart.md left open. Slot 7, one holder. Forward: +0x14 = the country's +0x1C, then country +0x1C = +0x10. Backward: country +0x1C = +0x14. `ret 4` at 0x5F1A7F. It does not touch officers (+0xC4) or OfficerRatio (+0xD4): the figure is only read as a new game starts, by CInGameIdler::Enter. See reversing/findings/FINDINGS-officers.md, section 5.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-officers.md",
+   "evidence": "disasm.py 0x5F1A00 0x90, read whole: both arms, the stores at 0x5F1A31 (this+0x14), 0x5F1A54 and 0x5F1A79 (country+0x1C). vtable.py --holding 0x5F1A00: COfficerRatioChange slot 7 only. CInGameIdler::Enter reads [esi+0x1c] at 0x65B67D and multiplies a unit's officers by it at 0x65B6C8."
+  }
+ ],
+ "structs": [
+  {
+   "name": "COfficersChange",
+   "size": "0x18",
+   "inherits": "CCountryHistoryEntry",
+   "vftable_rva": "0x11C9A54",
+   "comment": "The history entry for a country file's `officers = N` (token 0x542). Slot 6 GetSaveToken, slot 7 Apply.",
+   "source": "reversing/findings/FINDINGS-officers.md",
+   "evidence": "The table address is the one its constructor stores (0x5F1658); the size is the `push 0x18` before operator new at 0x5EDC53 in the loader's case; vtable.py prints the class's slots 2, 6 and 7 as its own."
+  },
+  {
+   "name": "COfficerRatioChange",
+   "size": "0x18",
+   "inherits": "CCountryHistoryEntry",
+   "vftable_rva": "0x11C9A78",
+   "comment": "The history entry for a country file's `officers_ratio = N` (token 0x543). Slot 6 GetSaveToken, slot 7 Apply.",
+   "source": "reversing/findings/FINDINGS-officers.md",
+   "evidence": "The table address is the one its constructor stores (0x5F19B8); the size is the `push 0x18` before operator new at 0x5EDDF7 in the loader's case; vtable.py prints the class's slots 2, 6 and 7 as its own."
+  }
+ ],
+ "struct_fields": [
+  {
+   "struct": "COfficersChange",
+   "offset": "0x10",
+   "name": "officers",
+   "type": "int",
+   "comment": "The entry's value, thousandths, zeroed by the constructor and filled from ParseFixedPoint; Apply writes it into CCountry +0xC4.",
+   "source": "reversing/findings/FINDINGS-officers.md",
+   "evidence": "COfficersChange::Apply reads this+0x10 at 0x5F16EE for the forward SetOfficers; slot 2 (0x5F1730) writes it under token 0x542."
+  },
+  {
+   "struct": "COfficersChange",
+   "offset": "0x14",
+   "name": "previous_officers",
+   "type": "int",
+   "comment": "CCountry +0xC4 as it was before Apply ran forward; put back when it runs backward.",
+   "source": "reversing/findings/FINDINGS-officers.md",
+   "evidence": "The store at 0x5F16DF and the read at 0x5F1710."
+  },
+  {
+   "struct": "COfficerRatioChange",
+   "offset": "0x10",
+   "name": "officers_ratio",
+   "type": "int",
+   "comment": "The entry's value, thousandths; Apply writes it into CCountry +0x1C.",
+   "source": "reversing/findings/FINDINGS-officers.md",
+   "evidence": "COfficerRatioChange::Apply reads this+0x10 at 0x5F1A49; slot 2 (0x5F1A90) writes it under token 0x543."
+  },
+  {
+   "struct": "COfficerRatioChange",
+   "offset": "0x14",
+   "name": "previous_officers_ratio",
+   "type": "int",
+   "comment": "CCountry +0x1C as it was before Apply ran forward; put back when it runs backward.",
+   "source": "reversing/findings/FINDINGS-officers.md",
+   "evidence": "The store at 0x5F1A31 and the read at 0x5F1A6E."
+  },
+  {
+   "struct": "CCountry",
+   "offset": "0x1C",
+   "name": "officers_ratio",
+   "type": "int",
+   "revises": "The comment said the name rested on arithmetic and that the loader's case was not found. It is found: COfficerRatioChange::Apply writes this field. Name and type unchanged.",
+   "comment": "**The history key `officers_ratio`**, thousandths: 1500 for Germany. Written by COfficerRatioChange::Apply (0x1F1A00), the entry CCountryHistory::LoadEntry builds for the key (token 0x543), and by nothing else that was looked for. Read once, as a new game starts: CInGameIdler::Enter adds each unit's officers to the country's, times this over 1000 where it is not zero (0x65B67D). With the history's ratio the sum reproduces the officers 95 countries of 100 hold in a save two days in, less their two days of training. It is not the ratio the game shows - that is OfficerRatio at +0xD4.",
+   "source": "reversing/findings/FINDINGS-officers.md",
+   "evidence": "disasm.py 0x5F1A00 0x90: the stores to [country+0x1c] at 0x5F1A54 and 0x5F1A79, the country being CCountryHistoryEntry +0xC. switchmap.py 0x5ECA90: officers_ratio 1347 COfficerRatioChange. Other writers of CCountry +0x1C were not swept for - a disp8 offset, which needs the full sweep."
+  },
+  {
+   "struct": "CCountry",
+   "offset": "0xC4",
+   "name": "officers",
+   "type": "int",
+   "revises": "Comment only: adds the complete list of writers and the absence of any cap or decay. Name and type unchanged.",
+   "comment": "The officer pool, thousandths; named from the key CCountry::SaveContents writes it under, `officers`. **Every writer in the image, 2026-11-21** (the 1,509 places .text holds the dword 0xC4, each decoded and the non-stack ones read; FINDINGS-officers.md, section 1): CCountry::CCountry and CCountry_Reset zero it; CCountry::LoadKey; CInGameIdler::Enter's sum over a new game's units; CDistributeNCO::Distribute, the day's gain; CUnit::SettleCombatDamage; CGameState::RemoveUnit where keepOfficers is 0; SetGovernmentInExile's cut to a tenth; COfficerPoolEffect::Execute; CSplitTroopsEffect::Execute through CCountry_AddOfficers; COfficersChange::Apply through CCountry::SetOfficers, the history key `officers`; ApplyCustomGameSettings; and the console's ConsoleCmd_AddOfficers. **Nothing caps it and nothing decays it**: every adding writer floors it at 0 and none compares it with a maximum. MAX_OFFICERS bounds OfficerRatio (+0xD4), not this. Building, deploying, reinforcing, upgrading and disbanding a unit, and promoting a leader, do not write it.",
+   "source": "reversing/findings/FINDINGS-officers.md",
+   "evidence": "scratch scan over image.findValue(0xC4): 484 instructions with a non-stack [reg+0xC4] operand or an add/lea of 0xC4, 186 of them stores; each store, lea and add was attributed and the candidates read in place. Positive control: the scan finds every writer the brief listed as known (0x51E030, 0x684F63, 0x5C39AA, 0x502C56, 0x4D2E83, 0x4CDE92, and split_troops through 0x43A686). It cannot see a store through a pointer rebased off the country (a disp8 off country+N), or a block copy over the object; no such idiom was met around any of the sites read."
+  }
+ ],
+ "vftable_slots": {
+  "COfficersChange": {
+   "6": "GetSaveToken",
+   "7": {"name": "Apply", "signature": "void __thiscall Apply(COfficersChange* this, bool forward)"}
+  },
+  "COfficerRatioChange": {
+   "6": "GetSaveToken",
+   "7": {"name": "Apply", "signature": "void __thiscall Apply(COfficerRatioChange* this, bool forward)"}
+  }
+ },
+ "slots_noted": "Slot 2 of both classes (0x5F1730, 0x5F1A90) writes +0x10 under the class's token through 0xA78B70 - the SaveContents of the family - and is left unrecorded: its siblings' slot 2 has no record to match the name to.",
+ "frontier": ["0x1FE270", "0x1F4590"]
+}

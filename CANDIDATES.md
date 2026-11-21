@@ -1435,7 +1435,7 @@ of it.
 
 ## What has already been read
 
-249 findings files, which is where the evidence for anything in `project.json` or a `GameClasses`
+250 findings files, which is where the evidence for anything in `project.json` or a `GameClasses`
 header lives. This replaces the `Done` archive: the archive restated each file's headline and named
 only 40 of the 67 there were then, so it was both longer and less useful than a complete list.
 
@@ -1476,6 +1476,7 @@ the six it was missing were wave 15's.
 | `findings/FINDINGS-theatre2.md` | the six theatre sites, and `CAIInvasion`'s stage machine |
 | `findings/FINDINGS-setarea.md` | how an ops area is drawn, and how it reaches subordinates |
 | `findings/FINDINGS-subdivide.md` | slot 83: how an area is sliced, and the proof nobody ever asks for it |
+| `findings/FINDINGS-officers.md` | every writer of a country's officers: nothing caps, spends or decays the pool, `MAX_OFFICERS` bounds the ratio alone, a disband gives nothing back; the history keys `officers` and `officers_ratio` |
 | `findings/FINDINGS-opsarea.md` | what scores an operations area, and what finds the way out of it |
 | `findings/FINDINGS-reorganise.md` | the two bodies behind slot 73's air and naval halves |
 | `findings/FINDINGS-aihelpers.md` | the AI's own combat modifier model, and how far it agrees with the battle's |

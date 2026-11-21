@@ -216,6 +216,115 @@ Index: `disasm.py 0x682F60 0x118`, `0x9C0A40 0x240`, `0x4D2B60 0x300`, `0x679140
 
 Index: `disasm.py 0x4F06D0 0x218`, `0x4D7520 0x80`, `0x65B4D0 0x50`; `findRefs --callers 0x4F06D0`, `0x4DDD80`.
 
+## 10. The AI's pass before the first hour (read 2026-11-21)
+
+*Read by the agent `ai-hour-zero`; fragment `ai-hour-zero-pass.json`. Addresses are VAs. Static reading, with measurements against `Germany1936_01_01_00.hoi3` and the seven `Ireland*_00.hoi3` bookmark start saves. Nothing was watched in a running game.*
+
+**In one line.** A new game gets exactly one AI pass before its first hour: in the first frame after Enter, at the start date's hour 0, with the clock paused. Its commands are executed by the second frame's pump.
+
+### 10.1 Where the pass is called from, and why it runs before the first tick
+
+Already in the record: `CGameState::RunAIPass` (`0x683080`), called from `CInGameIdler::Update` at `0x656278`, the `ai_pass_done` latch, and the TBB fan-out of `ProcessAI`. New here, all `confirmed`:
+
+- **The frame's order.** `CInGameIdler::Update` runs:
+  1. `CInGameIdler_PumpSessions` at `0x655AEF`, unconditional; this executes queued commands.
+  2. The clock at `0x656006`, behind `cmp byte [idler+0x12D8], 0; jne 0x65600B` at `0x655F4F` (`Update_ClockPauseGate`).
+  3. Slot 57 at `0x656023`, `je 0x65644F` (`Update_AIPassGate`).
+  4. The multiplayer kick, single player skipping it at `0x65603A`.
+  5. `RunAIPass` at `0x656278`.
+- **The pause gates only the clock.** Neither the pump nor the AI pass is behind it.
+- **Slot 57** (`0x662FA0`, named `CInGameIdler::IsGameReady`) is false while `top_bar` (+0x1318) is null. Enter stores it once, at `0x65D73C`, after the two days. In single player it is then true on every frame.
+- **The latch is clear on the first frame.**
+  - New game: the entry's own `RunHourlyPass` (the tail of `RunSupplyAndConvoyIterations`) sets it at `0x6829E4` and clears it at `0x682B1D`.
+  - Load: no hourly pass runs while entering, but `CGameState::ResetSession` clears it at `0x67C5DF`, as the constructor does at `0x67D480`. This corrects the record's "a byte-exact sweep finds no other clear".
+- **Every game comes up paused.** `mov byte [idler+0x12D8], 1` at `0x65C737` in Enter sits before the new-game/load branch (`0x65C7FC`), and no forward jump passes over it. So `AdvanceClock` posts no `CHourlyTickCommand` in the first frame.
+
+**New game against load.**
+
+| | passes before the first hour | where |
+| --- | --- | --- |
+| new game | one | the first frame's `RunAIPass`; main thread plus TBB workers, countries racing |
+| load | two, both at the save's hour | Enter's serial loop at `0x66196F` (list order, main thread; section 7), then the first frame's |
+
+`CStartGame`/`CInGameIdler::StartGame` (a third `ProcessAI` caller) is posted only by the in-game lobby's start button, so it is not part of a single-player start (the record's reading).
+
+### 10.2 When the ministers are made, and their countdowns
+
+- **Made in the idler's constructor.** `confirmed`. `CGameState::StartAI` (`0x683140`) has one caller, `0x64921B` in the `CInGameIdler` constructor, with no jump over it. So the CEU3AIs and ministers exist before Enter, for a new game and a load alike. Nothing of them is saved.
+- **Who gets a CEU3AI.** `confirmed`, at `0x683223`-`0x68329C`: a country nobody plays (`played_countries_array[i]` null) gets one where this machine may post (session +0x34); any other country only if it is the local player's (`+0xC34`); with a scenario set, only countries on its list. In single player that is every country, the played one included.
+- **The countdown draws.** From the record: `CEU3AI::CreateMinisters` makes foreign, production, espionage, tech, politics in that order. Each `Enable` sets `countdown = MT19937Next(state+0x124) % 3 + 1`, the espionage minister's `% 10 + 1`. The played country gets only delegated ministries.
+- **The generator.** From the record (`FINDINGS-liveread.md`, section 106): the AI's generator at `CGameState +0x124`, seeded once per process in the `CGameState` constructor with the whole seconds since launch. Not reseeded for a new game: of `MT19937Seed`'s 16 callers none is in `ResetSession`. A second game in one process continues the stream.
+- **A new game draws as a load does.** *Measured.* With seed 5 (the seed of the maintainer's recordings), `---` first, then the list, the played country drawing nothing:
+  - Tech ministers in the hour-0 class (list index % 24 == 21: VIC 21, OMN 45, TIB 69, BRA 93) have countdowns 1, 2, 3, 2.
+  - In the eight start saves the only leadership shares ever moved off `0.25 x 4` are Vichy's, in all four saves where Vichy exists (1941.6.22, 1941.12.11, 1943.2.1, 1944.6.20). Oman's, Tibet's and Brazil's are never moved.
+  - New Zealand's politics minister (index 79, hour (79 + 17) % 24 = 0) has countdown 1.
+  - Not skipping the played country gives Vichy 3 and New Zealand 2, which does not fit.
+  - Only seeds 5 and 8 of 1..12 fit both.
+- **Countdown semantics.** `confirmed`. `CAIAgent::Update` (`0x89CA90`) is `dec [+0x30]; jne; call slot 10`. A countdown of n first calls `DoWork` in the n-th pass in which `ProcessAI` reaches the minister loop.
+  - A country owning no province and not in exile returns before the loop, so its ministers do not count down.
+  - A country whose `theatres_dirty` is set runs nothing that pass. The entry's hourly pass has built every country's theatres and cleared it.
+- **Hour-0 trade.** `confirmed`. `RunHourlyAITrade` tests `in_game` at `0x4DC6E5`, before its two AI-generator draws. `in_game` is set at `0x65D126`, after the entry's hour. So the entry's hour-0 trade slice (`---`, REB and the next two) draws nothing and trades nothing. The first trade is the first played hour's slice.
+- **No AI-generator draw in the entry.** *Likely.* The scripts the entry calls (`Laws`, `BalanceProductionSliders`) contain no `GetAIRand` or `math.random`. Not every callee of the two days was walked.
+
+### 10.3 Which ministers act in the hour-0 pass
+
+`ProcessAI` ticks the ministers in creation order, before any unit agent (the record's `ProcessAI_TickMinisters`). A minister works at hour 0 only if its countdown was drawn 1 **and** `(id + K) % 24 == 0`. `id` is the country-list index (`---` 0, REB 1, GER 2, ...). After its first `DoWork` each re-arms the countdown to 1 and works once a day at its hour.
+
+| minister | K | acts at hour 0 if id % 24 == | chance | what it does then |
+| --- | --- | --- | --- | --- |
+| foreign | 13 | never | 0 | first `DoWork` only clears the skip-once byte (`0x89D621`-`0x89D64A`, before the hour test); first real work at its own hour, if that pass comes after the skip |
+| production | 5 | 19 | 1/3 | `UpdateSubUnitCounts`, desperation (first time), Lua `ProductionMinister_Tick`: builds and queue only |
+| espionage | 1 | 23 | 1/10 | Lua `IntelligenceMinister_Tick` |
+| tech | 3 | 21 | 1/3 | the re-plan, then Lua `TechMinister_Tick`: the leadership shares (`CChangeLeadershipCommand`) and research |
+| politics | 17 | 7 | 1/3 | `CAIPoliticsMinister_FillVacantPosts` where the 0-based day of the month % 7 == 0, then Lua `PoliticsMinister_Tick` |
+
+- **The IC shares are not a minister's.** The production minister's tick posts no share command. `CChangeInvestmentCommand` is posted only by the Lua `BalanceProductionSliders`, which `RunCountryDailyPass` calls on both entry days (`FINDINGS-ministers.md` B.2).
+  - Those commands sit on the queue and run in the first frame's pump (section 8). Both days' computations start from `Enter_SetNewGameShares`' values; the second day's command is the one that stands.
+  - This answers "When the AI production minister first sets the shares" in *What was not settled*.
+- **No daily leadership call.** `GetThreadLuaState` has exactly two call sites in `RunCountryDailyPass` (`0x4DC1BA`, `0x4DC29C`), both past the start of the slider block (`0x4DBEA8`). Which Lua call each serves was not read. `FINDINGS-luahost.md`'s "daily leadership pass" is loose.
+- **A minister drawn 2 or 3** (espionage up to 10) first reaches `DoWork` in hour 1 or 2 (up to 9). It works that first day at its own hour only if the hour is not earlier, else the next day.
+- **The played country.** `ProcessAI` runs for it too; only its delegated ministers exist.
+- **Order of countries.** From the record: the first six on the main thread in list order, the rest on TBB workers in racing order.
+
+### 10.4 The draws of that pass
+
+Engine draws on the AI's generator:
+- Politics, in `PoliticsMinister_Tick`: one to four `CCurrentGameState.GetAIRand()`, stopping at the first hit: `% 7 == 0` `Mobilization`; `% 10 == 0` `Laws`; `% 11 == 0` `OfficeManagement`; `% 12 == 0` `Puppets` and `Liberation`.
+- Production: one `GetAIRand() % 7` at the end of `ProductionMinister_Tick`.
+- Espionage: one `GetAIRand() % 9` at the head of `IntelligenceMinister_Tick`.
+- The generator has no lock, so the order between countries follows the threads.
+
+Lua `math.random`: from the record, it is the C runtime's per-thread `rand()`, seeded 1, never reseeded, one Lua state per OS thread. Used by the tech script's research picks, the production script's building picks and the intelligence script's missions. On a worker whose Lua state is fresh it starts 41, 18467, 6334, ...
+
+**New Zealand.** *Inferred, a consistency check only.* With seed 5 and Ireland played, the stream after the 505 minister draws runs: 505-508 no branch (remainders 2, 1, 7, 11); 509-511 `OfficeManagement` (6, 3, then `% 11 == 0`). Three politics ministers work at hour 0 in the 1941 bookmarks: France's (7), Switzerland's (31) and New Zealand's (79). All three own land; Pakistan (55) owns none. New Zealand gets `OfficeManagement` if it is the second of the three to draw and nothing else draws before them. The static reading cannot say which thread comes first.
+
+### 10.5 Are the hour-0 commands executed before the first tick?
+
+Yes. `confirmed` for the order, with the residual stated in section 8.
+- The first frame's pump runs the entry's queue; the clock is skipped (paused); the AI pass posts.
+- The second frame's pump executes those posts.
+- A tick can only be posted by `AdvanceClock` after an unpause, which is later in a frame than that frame's pump.
+- So a start save taken on the first screen from the second frame on holds the hour-0 pass's results. Vichy's leadership shares in the four saves are that.
+- The pause changes nothing but the clock. While the game stands paused the latch stays set and no further pass runs.
+- *Inferred edge case:* if the player unpauses inside the very first frame before `0x655F4F`, the first tick is posted ahead of the AI's commands and runs before them in the second frame.
+
+### 10.6 Hardcoded or mod-able
+
+The hour offsets (1, 3, 5, 13, 17), the `% 3 + 1` and `% 10 + 1` countdowns, the skip-once, the latch, the paused start and the pump/clock/AI frame order are all hardcoded in the executable. The politics `% 7/10/11/12` chain, the `% 7` and `% 9` draws and every `math.random` are in the install's `tfh/script/ai_*.lua`, so mod-able. The country index comes from `common/countries.txt` order.
+
+### 10.7 What is not established
+
+- That a new game's seed is "the whole seconds since launch". It is 5 on the maintainer's machine, by the fit and by section 106's recordings. Another machine or a slow start gives another seed, and so other countdowns.
+- Which thread draws first in the hour-0 pass, and therefore which of several politics ministers gets which draws.
+- Whether anything in the two entry days draws on the AI's generator (likely nothing).
+- The session's turn-stamp check in `PumpCommands` (section 8's open item), on which "the second frame, not a later one" rests.
+- The unit side of the hour-0 pass (`theatres_changed`, the first-pass recall) was taken from the record's `ProcessAI` entry, not re-read.
+- Multiplayer: slot 57's lobby arm, the once-a-process kick and `StartAI`'s cannot-post arm were read only as far as showing single player does not take them.
+- No running-game check was made. The probe would be a count of `ProcessAI` entries and a logging breakpoint on `CChangeLeadershipCommand::Execute` (rva `0x1575B0`) while a new game is entered at a 1941 bookmark as Ireland: one pass, and Vichy's command executed in the second frame.
+- Three records are contradicted here in prose and were left as they are: `CGameState::RunAIPass` and the `ai_pass_done` field say "no other clear" of the latch; `CGameState::StartAI` says "walks every country"; `FINDINGS-luahost.md` section 1 names a "daily leadership pass".
+
+Index: `disasm.py 0x655AEF 0x7a0`, `0x662FA0 0xa0`, `0x683080 0xb0`, `0x6831FD 0x110`, `0x89CA90 0x40`, `0x89D600 0x90`, `0x4DC66B 0x130`, `0x65A2B0 0x7db0` (Enter, linear); `findRefs --callers 0x683140`, `0xAA2BF0`, `0x8EACA0`; `fieldchain --field 0xC68`, `0x12D8`, `0x1318`.
+
 ## What was not settled
 
 - ~~Where the session drains the command queue, read off the bytes.~~ Section 8.
@@ -223,7 +332,7 @@ Index: `disasm.py 0x4F06D0 0x218`, `0x4D7520 0x80`, `0x65B4D0 0x50`; `findRefs -
 - (Settled 2026-11-21, section 9: the engine's filler writes the cabinet itself and posts nothing; the commands are the AI's.) Whether `CCountry_FillMinisterPosts`'s `CChangeMinisterCommand`s ("on the country's channel") also wait on the queue:
   the shares and Brazil say the filled ministers are absent at set-up; the money and officers of countries that do not
   exist count them over the two days.
-- When the AI production minister first sets the shares of AI countries (before hour 0, by the save).
+- ~~When the AI production minister first sets the shares of AI countries (before hour 0, by the save).~~ Section 10.3: it never does - the IC shares are the daily pass's `BalanceProductionSliders` on the two entry days.
 
 Index: `findRefs --callers 0x4FA020`; `disasm.py 0x65B4D4`, `0x52C80A`, `0x52CBE0`, `0x4D7346`; the decompile of
 `0x4D6230`. Fragment: `fragments/merged/startsave-shares-laws.json`.

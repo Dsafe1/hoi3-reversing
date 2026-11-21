@@ -661,6 +661,63 @@ These come out of the Lua, not the bytes. OpenHOI3 reproduces them by running th
 
 **Licence slots:** 11: ACT_NO_SELF; ENROUTE; buying: DIP_NO_INFL (0 places), else BUYLICENCEDESC; value 0: SELLLICENCEDESC - there is no WEWAR arm, although 13 and 14 test war. 12: the folded empty string; the dialog writes its own Description. 13: S.war null. 14: as already recorded. 18: always true; any proposal to a player becomes CAskBuyLicence.
 
+### C.2a The licence dialog's list (read 2026-11-21)
+
+*Read by the agent `licence`; fragment `licence-dialog-list.json`. Addresses in this section are **virtual addresses** (image base `0x400000`). The actor of the action is the buyer and the recipient the seller, as in C.2.*
+
+**1. Where the list is made.** `CLicenceTechnologyDialog::BuildUnitList` (VA `0x77B690`, to `ret 4` at `0x77B9C2`) has one caller, the dialog's constructor (`0x779E66`). The list is built once when the window opens and never rebuilt while it is open (`confirmed`: one direct caller).
+
+**2. Which types are listed.** The routine walks the sub unit database's definition array (`g_CSubUnitDataBase +0x1C..+0x20`) from first to last. A type gets a row where all of the following hold, tested in this order (`confirmed`, every branch read):
+
+1. **It is a real definition.** Slot 9 answers true; only the null definition answers false.
+2. **`is_buildable` (`+0x36`) is set** (`0x77B859`). Mod-able: `is_buildable = no` in the type's file (TFH: `hq_brigade`, `partisan_brigade`). The key-to-byte mapping rests on the field's recorded name (`inferred`).
+3. **The buyer is in the type's `usable_by`**, or the type has none (`SubUnitDefinitionIsUsableBy(buyer tag, type)`, `0x77B86A`). Mod-able: `usable_by` in the type's file.
+4. **The seller can still build at least one** (`seller->CountMaxUnitsStillBuildable(type) >= 1`, `0x77B877`). By that function's record this means: the seller's technology has activated the type; the seller is in its `usable_by`; its `available_trigger` holds for the seller; the seller is under its own `minimum_of_type` / `max_percentage_of_type` cap. So a seller at its cap of an elite brigade does not offer it. All mod-able (technology `activate_unit`, the type's file).
+5. **Only where the buyer could build one too** (`buyer->CountMaxUnitsStillBuildable(type) >= 1`, `0x77B883`): the comparison of point 3. Where the buyer's count is 0 or less - not activated, trigger false, at its cap - **the comparison is skipped and the type goes straight to test 6**.
+6. **`is_capital` (`+0x2F`) is clear** (`0x77B8D2`, on both paths). Mod-able: `capital = yes` in a ship's file (TFH: battleship, battlecruiser, carrier, escort_carrier, heavy_cruiser, super_heavy_battleship); mapping by the field's name (`inferred`).
+
+**Nothing else is tested** (`confirmed` for this routine): not war or any pact between the two; not land, sea or air - transports, submarines, CAGs, rockets are all eligible; not the buyer's technology beyond the above; not the buyer's manpower (the row is greyed instead, point 5); no `can_be_licensed`-style flag exists. Whether the action is offered at all is the action's own `IsSelectable` / `IsValid`, outside this routine.
+
+**3. The comparison.** For each country, `MakeCountrySubUnitDefinition(country, type)` (`0x507500`) makes the country's version of the type: a throwaway sub unit of the type with each of the type's technologies set to the country's current researched level, then `CSubUnit::ApplyTechnologies`. That is the type's file figures plus each technology's effect for the type times the country's level. No country modifier, leader, law or minister enters; whether a practical or other non-technology term can reach that definition is as `ApplyTechnologies`' record says, which was not re-read here.
+
+Each version is scored by `GetSubUnitDefinitionCombatValue` (`0x5A8690`), all in thousandths (`confirmed`, read to the instruction):
+
+- **Land** (`type = land`): `V = ((soft_attack + hard_attack + piercing_attack) + trunc((toughness + defensiveness) / 10) + armor) * (2000 - softness) / 1000`. Both divisions are whole-number and truncate toward zero; the product is 64-bit. In game units: `(SA + HA + PA + (TGH + DEF)/10 + ARM) * (2 - softness)`.
+- **Air:** `V = air_attack + air_defence + 500`.
+- **Ship:** `V = (500 + sea_attack + sea_defence) * hull / 1000`, truncating.
+
+The constants 10, 2000, 1000 and 500 (0.5 in game units) are **exe-hardcoded**. The 500 is the global at `0x1A886AC`, written at startup as `(int)floorf(500.5f)`; no define moves it. Every stat is **mod-able** through the type's file and the technologies' effects.
+
+The test is `cmp V(buyer), V(seller); jg skip` (`0x77B8C4`), signed. **The type is listed where V(buyer) <= V(seller); a tie is listed; only a strictly better buyer's version is left out.** There is no weighting by cost, no per-stat comparison and no threshold.
+
+Consequences worth knowing (`inferred` from the above): a type none of whose technologies touch these stats ties at any levels and is always listed; for a transport, only sea_attack, sea_defence and hull count; a type the buyer has not activated is listed however poor the seller's version.
+
+**4. Row order.** The order of the database's array, i.e. `type_index` order, appended to `tech_list` one by one; nothing sorts (`confirmed`). Each row is a `CTechMember` (`0x778B30`), window `prod_share_entry`.
+
+**5. What a row shows.** The `.gui` row has three elements - `select_frame` (checkbox), `counter_type` (icon), `name` (text) - and the code sets nothing else. **There is no stat figure on a row** (`confirmed`).
+
+- **`counter_type`:** the sprite `GFX_counter_` + the type's key where the gfx database has one; otherwise the file's own `GFX_temp_unit_icon`.
+- **`name`, the model.** The model set is the seller's set for the type (`seller->historical_models[type_index]`). Mod-able: `units/models/*.txt` and the per-country model names. Two picks are made, both against a throwaway sub unit of the type at the **seller's current** levels (`CHistoricalModelSet::MakeSubUnit`):
+  - **best** = `PickBestModel` (`0x583230`). For each model in set order, total = sum over the model's own technology entries of `|seller's level - model's level| * 1000`. Only technologies whose `change` flag is set count (mod-able, the technology file's `change`). Only technologies the type itself carries count. A technology the type carries but the model does not list adds nothing. The smallest total wins; replacement is strict, so **the first of equal totals wins**. The start value is 999,999,000 (hardcoded); an empty set gives no model.
+  - **exact** = `FindModelOf` (`0x582FA0`): the first model in set order for which **every** technology the type carries is listed by the model at exactly the seller's level, or listed and has `change` clear. A carried technology the model does not list prevents a match.
+  - **With a best model:** the text is `(§Y` + the model's name (`CHistoricalModel_GetName`, `FINDINGS-unitpaneltooltips.md` section 13) + suffix + `§W)`. The type's own name is not shown beside it.
+  - **Suffix:** `+*` where best and exact are not the same model, **which includes there being no exact model**; empty where they are the same (`0x778E00`). In practice: "+*" whenever the seller's levels are not exactly a listed model's - ahead of, behind or between models - and also in the corner where an earlier model in the set scores 0 without matching exactly.
+  - **With no model** (empty set): the type's localised name alone (its slot 6), with no brackets and no colour escape.
+  - **Literals and keys:** `(§Y` at `0x15C76AC`, `+*` at `0x15C76B0`, `§W)` at `0x15D1394`, all hardcoded. No localisation key of the row's own; only the model's and the type's names are looked up.
+- **`select_frame`, the grey test.**
+  - `mult = max(1000 + buyer's build_cost_mp_by_unit_type[type], 50)`. The 50 (one twentieth) is hardcoded; the modifier is mod-able through technologies.
+  - `one = trunc(build_cost_manpower * mult / 1000)`. `build_cost_manpower` is mod-able in the type's file.
+  - **At construction:** disabled where `one > buyer's manpower`, strictly.
+  - **Each frame** (`CTechMember::Update`, `0x779250`): `N = floor((parallel * serial + 0.0005) * 1000)` in single precision, and `need = trunc(one * N / 1000)`, so `one` is truncated before it is multiplied. Enabled and `need > manpower`: disable; disabled and `need < manpower`: enable; **`need == manpower` leaves the box as it is.**
+  - **Agree button** (the dialog's Update, `0x77B09F..0x77B269`): the same `need` with the same three-way rule, and also disabled with no type chosen.
+  - All `confirmed`.
+
+**6. Tooltip** (the record of `LicenceDialogRow_BuildTooltip`, `0x779620`; not re-read in full here): `counter_type` has none. Any other row element, greyed row: `BUYLICENCE_MPCOST` with COST = `one / 1000` to one decimal place - one unit's manpower, not the order's. Any other row element, otherwise: the type's name. The delayed half is always `BuildStatsTooltip` of the **seller's** version of the type (`MakeCountrySubUnitDefinition(seller, type)`), with an empty prefix and no plus signs. That is the only stat block, and its lines and formats are `FINDINGS-techtext.md` section 6.
+
+**7. What looks wrong but is what the bytes do.** A type the buyer cannot build at all is listed without any comparison. Equal versions are listed. The seller's own cap can hide a type. The tooltip's manpower figure is for one unit while the grey test is for the whole order. At exactly enough manpower a greyed row stays greyed and an enabled one stays enabled. The list is not rebuilt while the window is open.
+
+**8. Not established.** The order in which the units loader fills the database array (`type_index` order), hence the on-screen order in terms of files. The loaders that map `capital` and `is_buildable` to `+0x2F` and `+0x36`; the names are the record's. Whether a model can list one technology twice - `FindModelOf` would then count it twice. How a model's entries are filled from `units/models`; `FINDINGS-unitstart.md` was not re-read. The money slider's range (C.7, still open). `ApplyTechnologies` was not re-read; the "country's version" rests on its existing record and its live check. What the object at `g_CCurrentGameState +0xBE8` handed to each row is beyond "the in-game idler" of the constructor's recorded signature.
+
 ### C.3 Lend-lease
 
 **What a country holds:**

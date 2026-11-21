@@ -23560,12 +23560,6 @@
      "comment": "set to 1 every time the `convoy` key appends to the Convoys list at +0xA0. What clears it, or reads it, has not been established (BiceLib/GameClasses/CCountry.hpp:282)"
     },
     {
-     "offset": 196,
-     "name": "officers",
-     "type": "int",
-     "comment": "named from the key CCountry::SaveContents writes it under, `officers` (BiceLib/GameClasses/CCountry.hpp:280)"
-    },
-    {
      "offset": 348,
      "name": "is_major",
      "type": "bool",
@@ -23899,7 +23893,7 @@
      "offset": 28,
      "name": "officers_ratio",
      "type": "int",
-     "comment": "**Taken to be the history key `officers_ratio`**, thousandths: 1500 for Germany. Read once, as a new game starts: CInGameIdler::Enter adds each unit's officers to the country's, times this over 1000 where it is not zero. The name rests on the arithmetic and not on the loader, whose case for the key was not found: with the history's ratio the sum reproduces the officers 95 countries of 100 hold in a save two days in, less their two days of training. It is not the ratio the game shows - that is OfficerRatio at +0xD4. (reversing/findings/FINDINGS-unitstart.md)"
+     "comment": "**The history key `officers_ratio`**, thousandths: 1500 for Germany. Written by COfficerRatioChange::Apply (0x1F1A00), the entry CCountryHistory::LoadEntry builds for the key (token 0x543), and by nothing else that was looked for. Read once, as a new game starts: CInGameIdler::Enter adds each unit's officers to the country's, times this over 1000 where it is not zero (0x65B67D). With the history's ratio the sum reproduces the officers 95 countries of 100 hold in a save two days in, less their two days of training. It is not the ratio the game shows - that is OfficerRatio at +0xD4. (reversing/findings/FINDINGS-officers.md)"
     },
     {
      "offset": 32,
@@ -23960,6 +23954,12 @@
      "name": "nukes",
      "type": "int",
      "comment": "The country's stock of nuclear bombs, x1000. The `nukes` key, save token 0x577, per findings/FINDINGS-fieldmap.md's map of CCountry::LoadKey - **that is where it was settled; this is corroboration from the consumer side, not a first reading.**\n\nCAIUnit_ManageAirUnits phase 4 reads it twice, both `>= 1000` i.e. 'at least one bomb': at 0x4CFE07 it adds a filter to the strategic-target survey so that only a province its own controller cores is kept, and at 0x4CFF8E it swaps the order token from `strategic_bomb (0x6F9)` to `nuke_mission (0x579)`. The second is per country and per pass, so one bomb in stock turns the whole strategic bomber force onto nuke missions.\n\n**Its writers, all of them** (a store scan of [reg+0x90] over .text, 227 non-stack sites read by hand, reversing/findings/FINDINGS-nukes.md): CCountry::CCountry (0, 0x4C8B09), CCountry_Reset (0x4D2ED8), the save's `nukes` key in CCountry::LoadKey, CNukeChange through CCountry::SetNukes (a history `nukes` entry, absolute, none in the install's history files), **CCountry::UpdateMonthly (+= technology_status->nuclear_production (+0xDF8, +0xBC), 0x4DCB3D, a month, not a day)**, ConsoleCmd_Nukes (0x43D948), **CNukeMission::Start (-1000 when at least 1000, 0x593C10)** and **~CNukeMission (order +0x80 x 1000 given back, 0x593B48)**. Nothing floors it but Start's own test. (reversing/findings/FINDINGS-nukes.md)"
+    },
+    {
+     "offset": 196,
+     "name": "officers",
+     "type": "int",
+     "comment": "The officer pool, thousandths; named from the key CCountry::SaveContents writes it under, `officers`. **Every writer in the image, 2026-11-21** (the 1,509 places .text holds the dword 0xC4, each decoded and the non-stack ones read; FINDINGS-officers.md, section 1): CCountry::CCountry and CCountry_Reset zero it; CCountry::LoadKey; CInGameIdler::Enter's sum over a new game's units; CDistributeNCO::Distribute, the day's gain; CUnit::SettleCombatDamage; CGameState::RemoveUnit where keepOfficers is 0; SetGovernmentInExile's cut to a tenth; COfficerPoolEffect::Execute; CSplitTroopsEffect::Execute through CCountry_AddOfficers; COfficersChange::Apply through CCountry::SetOfficers, the history key `officers`; ApplyCustomGameSettings; and the console's ConsoleCmd_AddOfficers. **Nothing caps it and nothing decays it**: every adding writer floors it at 0 and none compares it with a maximum. MAX_OFFICERS bounds OfficerRatio (+0xD4), not this. Building, deploying, reinforcing, upgrading and disbanding a unit, and promoting a leader, do not write it. (reversing/findings/FINDINGS-officers.md)"
     },
     {
      "offset": 200,
@@ -49259,6 +49259,78 @@
    ]
   },
   {
+   "name": "COfficerRatioChange",
+   "size": 24,
+   "fields": [
+    {
+     "offset": 4,
+     "name": "token",
+     "type": "SaveToken",
+     "comment": "a SaveToken CPersistent's constructor sets to `none`, and nothing has been found that reads it. Of 714 inlined constructors that write this word and then a vftable, 697 write `none`, and **read live** it is still `none` on every CSubUnitDefinition, CTechnology, CRegiment, CCombat, CAIStrategy, CLeader, CTheatre and CConvoy in a running game - so it is not a class id, whatever a constant at +4 looks like (BiceLib/GameClasses/CPersistent.hpp:57), inherited from CPersistent, inherited from CHistoryEntry, inherited from CCountryHistoryEntry"
+    },
+    {
+     "offset": 8,
+     "name": "date",
+     "type": "int",
+     "comment": "When the change happens, in hours on g_CCurrentGameState's tick scale (+0xBDC) - the same scale and the same 43,800,000-hour epoch as CDiplomaticAction::date. The constructor (0x1F4550) initialises it from [0x170C2B8], the engine's null date. It is what CHistoryContainer::AddEntry (0x1F4660) sorts the list by and what ApplyRange (0x1F47C0) compares against its two bounds. (reversing/findings/FINDINGS-commands.md), inherited from CHistoryEntry, inherited from CCountryHistoryEntry"
+    },
+    {
+     "offset": 12,
+     "name": "country",
+     "type": "CCountry*",
+     "comment": "The country the change applies to, taken from the constructor's one argument (0x1EEA40, the store at 0x1EEA5E). Every derived Apply starts from it: the flag changes hand it to CCountry::GetFlags (0xCCD30) to reach CCountry +0x180. (reversing/findings/FINDINGS-commands.md), inherited from CCountryHistoryEntry"
+    },
+    {
+     "offset": 16,
+     "name": "officers_ratio",
+     "type": "int",
+     "comment": "The entry's value, thousandths; Apply writes it into CCountry +0x1C. (reversing/findings/FINDINGS-officers.md)"
+    },
+    {
+     "offset": 20,
+     "name": "previous_officers_ratio",
+     "type": "int",
+     "comment": "CCountry +0x1C as it was before Apply ran forward; put back when it runs backward. (reversing/findings/FINDINGS-officers.md)"
+    }
+   ]
+  },
+  {
+   "name": "COfficersChange",
+   "size": 24,
+   "fields": [
+    {
+     "offset": 4,
+     "name": "token",
+     "type": "SaveToken",
+     "comment": "a SaveToken CPersistent's constructor sets to `none`, and nothing has been found that reads it. Of 714 inlined constructors that write this word and then a vftable, 697 write `none`, and **read live** it is still `none` on every CSubUnitDefinition, CTechnology, CRegiment, CCombat, CAIStrategy, CLeader, CTheatre and CConvoy in a running game - so it is not a class id, whatever a constant at +4 looks like (BiceLib/GameClasses/CPersistent.hpp:57), inherited from CPersistent, inherited from CHistoryEntry, inherited from CCountryHistoryEntry"
+    },
+    {
+     "offset": 8,
+     "name": "date",
+     "type": "int",
+     "comment": "When the change happens, in hours on g_CCurrentGameState's tick scale (+0xBDC) - the same scale and the same 43,800,000-hour epoch as CDiplomaticAction::date. The constructor (0x1F4550) initialises it from [0x170C2B8], the engine's null date. It is what CHistoryContainer::AddEntry (0x1F4660) sorts the list by and what ApplyRange (0x1F47C0) compares against its two bounds. (reversing/findings/FINDINGS-commands.md), inherited from CHistoryEntry, inherited from CCountryHistoryEntry"
+    },
+    {
+     "offset": 12,
+     "name": "country",
+     "type": "CCountry*",
+     "comment": "The country the change applies to, taken from the constructor's one argument (0x1EEA40, the store at 0x1EEA5E). Every derived Apply starts from it: the flag changes hand it to CCountry::GetFlags (0xCCD30) to reach CCountry +0x180. (reversing/findings/FINDINGS-commands.md), inherited from CCountryHistoryEntry"
+    },
+    {
+     "offset": 16,
+     "name": "officers",
+     "type": "int",
+     "comment": "The entry's value, thousandths, zeroed by the constructor and filled from ParseFixedPoint; Apply writes it into CCountry +0xC4. (reversing/findings/FINDINGS-officers.md)"
+    },
+    {
+     "offset": 20,
+     "name": "previous_officers",
+     "type": "int",
+     "comment": "CCountry +0xC4 as it was before Apply ran forward; put back when it runs backward. (reversing/findings/FINDINGS-officers.md)"
+    }
+   ]
+  },
+  {
    "name": "COnAction",
    "size": 48,
    "fields": [
@@ -59464,7 +59536,7 @@
      "offset": 47,
      "name": "isCapitalShip",
      "type": "bool",
-     "comment": "read by CSubUnitDefinition::IsCapitalShip\nBiceLib: is_capital (bool) - bool, capital ship (BiceLib/GameClasses/CSubUnitDefinition.hpp:74)"
+     "comment": "read by CSubUnitDefinition::IsCapitalShip\nBiceLib: is_capital (bool) - bool, capital ship - by its name the `capital = yes` key of a naval type's file (TFH: battleship, battlecruiser, carrier, escort_carrier, heavy_cruiser, super_heavy_battleship); the key's loader was not read for this. **A type with it set is never offered in the licence window**: CLicenceTechnologyDialog::BuildUnitList tests it last, at 0x77B8D2, whatever the comparison of the two countries' versions said. (reversing/findings/FINDINGS-tradeaid.md)"
     },
     {
      "offset": 48,
@@ -59488,7 +59560,7 @@
      "offset": 54,
      "name": "isBuildable",
      "type": "bool",
-     "comment": "read by CSubUnitDefinition::IsBuildable\nBiceLib: is_buildable (bool) - bool (BiceLib/GameClasses/CSubUnitDefinition.hpp:35)"
+     "comment": "read by CSubUnitDefinition::IsBuildable\nBiceLib: is_buildable (bool) - bool - by its name the `is_buildable` key of a type's file (TFH writes `is_buildable = no` on hq_brigade and partisan_brigade); the key's loader was not read for this. CLicenceTechnologyDialog::BuildUnitList (0x77B859) lists no type with it clear. (reversing/findings/FINDINGS-tradeaid.md)"
     },
     {
      "offset": 55,
@@ -74682,6 +74754,29 @@
    "labels": []
   },
   {
+   "rva": 97360,
+   "namespace": "CCountry",
+   "name": "SetOfficers",
+   "confidence": "CERTAIN",
+   "evidence": "`this->officers (+0xC4) = officers`, thousandths, **with no floor and no cap**; `ret 4`. The whole function is `push ebp; mov ebp,esp; mov eax,[ebp+8]; mov [ecx+0xc4],eax; pop ebp; ret 4`. Two callers, both in COfficersChange::Apply (0x5F16FD forward, 0x5F171F backward), so it runs only for the history key `officers`. In no virtual table and its address is taken nowhere in .text. The name is ours. See reversing/findings/FINDINGS-officers.md, section 2.\n(reversing/findings/FINDINGS-officers.md)",
+   "signature": {
+    "convention": "__thiscall",
+    "return": "void",
+    "hiddenReturn": false,
+    "params": [
+     {
+      "name": "this",
+      "type": "CCountry*"
+     },
+     {
+      "name": "officers",
+      "type": "CFixedPoint"
+     }
+    ]
+   },
+   "labels": []
+  },
+  {
    "rva": 97376,
    "namespace": "CCountry",
    "name": "GetOfficerRatio",
@@ -77508,6 +77603,31 @@
      }
     ],
     "returnStorage": "EAX"
+   },
+   "labels": []
+  },
+  {
+   "rva": 239232,
+   "namespace": "",
+   "name": "CCountry_AddOfficers",
+   "confidence": "CERTAIN",
+   "evidence": "`country->officers (+0xC4) += delta`, then held at 0 from below (`cmp [eax+0xc4],0; jge; mov [eax+0xc4],0`); no cap. The country arrives in EAX, the signed delta - thousandths - on the stack, `ret 4`. Two callers, both in CSplitTroopsEffect::Execute: 0x9BB637 takes a unit's officers times the giver's OfficerRatio off the giver, 0x9BB661 adds the same figure to the recipient. The entry for that effect already cites this function by its rva, 0x3A680. In no virtual table, address taken nowhere. The name is ours. See reversing/findings/FINDINGS-officers.md, section 2.\n(reversing/findings/FINDINGS-officers.md)",
+   "signature": {
+    "convention": "__stdcall",
+    "return": "void",
+    "hiddenReturn": false,
+    "params": [
+     {
+      "name": "country",
+      "type": "CCountry*",
+      "storage": "EAX"
+     },
+     {
+      "name": "delta",
+      "type": "CFixedPoint",
+      "storage": "stack:4"
+     }
+    ]
    },
    "labels": []
   },
@@ -119287,7 +119407,7 @@
    "namespace": "CHistoricalModel",
    "name": "PickBestModel",
    "confidence": "CERTAIN",
-   "evidence": "**Which of a unit type's models a country would build today.** `ret 4`, so it takes **one** stack argument, not two: ecx is the CHistoricalModelSet whose first three words are the model vector, and the stack argument is a CSubUnit whose `technologies` list at `+0x84` says what the country has researched. It scores every model as the sum, over the model's own CSubUnitTechnology entries, of `|the regiment's level - the level the model wants| * 1000`, **counting only technologies whose `CTechnology::change` is set** (789 of 1175 in this mod), and answers the model with the smallest total - starting from 999,999,000, and null for an empty set. **The absolute value is what `Patches::historicalModelLogicFix` replaces**, so that a model asking for more than is researched is penalised rather than treated as equally close. The name is BiceLib's.\n(BiceLib/GameClasses/CHistoricalModel.hpp)",
+   "evidence": "**Which of a unit type's models a country would build today.** `ret 4`, so it takes **one** stack argument, not two: ecx is the CHistoricalModelSet whose first three words are the model vector, and the stack argument is a CSubUnit whose `technologies` list at `+0x84` says what the country has researched. It scores every model as the sum, over the model's own CSubUnitTechnology entries, of `|the regiment's level - the level the model wants| * 1000`, **counting only technologies whose `CTechnology::change` is set** (789 of 1175 in this mod), and answers the model with the smallest total - starting from 999,999,000, and null for an empty set. **The absolute value is what `Patches::historicalModelLogicFix` replaces**, so that a model asking for more than is researched is penalised rather than treated as equally close. The name is BiceLib's.\n\n**Ties and what is not counted (read again 2026-11-21).** The comparison is `cmp total,[best]; jge` at 0x5832AE, so a model replaces the best only when **strictly** smaller: of equal totals the **first in the set's order** wins. For each of the model's entries the regiment's list is walked for the first node whose technology has `change` set and is the entry's technology; an entry with no such node adds nothing, and a technology of the regiment's that the model does not list adds nothing either. The difference is `(regiment level - model level) * 1000`, negated where negative. 999,999,000 is the literal 0x3B9AC618.\n(reversing/findings/FINDINGS-tradeaid.md)",
    "signature": {
     "convention": "__stdcall",
     "return": "CHistoricalModel*",
@@ -126092,7 +126212,7 @@
    "namespace": "",
    "name": "GetSubUnitDefinitionCombatValue",
    "confidence": "CERTAIN",
-   "evidence": "**What one brigade type is worth to the AI**, out of the definition's own stats, so a mod moves it from `units/*.txt`. Three arms, chosen by two bytes on the definition: `+0x2D` (land) gives `(soft_attack + hard_attack + piercing_attack + (defensiveness + toughness)/10 + armor) * (2000 - softness) / 1000`; `is_air` (+0x2C) gives `air_attack + air_defence + 500`; otherwise (ship) `(500 + sea_attack + sea_defence) * hull / 1000`. The 500 is the global at rva 0x16886AC, a compiled-in `(int)floorf(500.5f)`. The `(2000 - softness)` factor is the one with teeth: an infantry brigade at softness 1.0 scores x1, an armour brigade at 0.2 scores x1.8. Bare `ret`, both arguments in registers, so it is `__fastcall` and not a `__thiscall` (trap 11).\n(reversing/findings/FINDINGS-power.md)",
+   "evidence": "**What one brigade type is worth to the AI**, out of the definition's own stats, so a mod moves it from `units/*.txt`. Three arms, chosen by two bytes on the definition: `+0x2D` (land) gives `(soft_attack + hard_attack + piercing_attack + (defensiveness + toughness)/10 + armor) * (2000 - softness) / 1000`; `is_air` (+0x2C) gives `air_attack + air_defence + 500`; otherwise (ship) `(500 + sea_attack + sea_defence) * hull / 1000`. The 500 is the global at rva 0x16886AC, a compiled-in `(int)floorf(500.5f)`. The `(2000 - softness)` factor is the one with teeth: an infantry brigade at softness 1.0 scores x1, an armour brigade at 0.2 scores x1.8. Bare `ret`, both arguments in registers, so it is `__fastcall` and not a `__thiscall` (trap 11).\n\n**Read again to the instruction, 2026-11-21, for the licence window's comparison.** All figures are the definition's own thousandths and the result is thousandths. Land (+0x2D set): `v = ((soft_attack + hard_attack + piercing_attack) + (toughness + defensiveness) / 10 + armor) * (2000 - softness) / 1000`. The `/ 10` is a whole-number division **truncating toward zero** (inside -1,676,148 < sum < 2,147,483 as `sum * 1000 / 10000` by the magic 0x68DB8BAD with the sign fix, outside it through the 64-bit helpers 0xB99AF0 and 0xB99980 - the same result); the last step is a 64-bit signed product divided by 1000 through 0xB99980, truncating toward zero. Air (+0x2C set, land clear): `v = air_attack + air_defence + 500`, no multiplication. Otherwise: `v = (500 + sea_attack + sea_defence) * hull / 1000`, the same truncating 64-bit division. `*out` is zeroed first and the answer is `out` in eax. No define, no modifier and no country enters it: only the definition handed in, so the country's part is whatever MakeCountrySubUnitDefinition put into that definition.\n(reversing/findings/FINDINGS-tradeaid.md)",
    "signature": {
     "convention": "__fastcall",
     "return": "int*",
@@ -137380,6 +137500,44 @@
    "labels": []
   },
   {
+   "rva": 2017424,
+   "namespace": "COfficersChange",
+   "name": "GetSaveToken",
+   "confidence": "CERTAIN",
+   "evidence": "Slot 6: answers 0x542, `officers`. Bare `ret` at 0x5EC89F; COfficerRatioChange's sits on the next byte, with no padding between.\n(reversing/findings/FINDINGS-officers.md)",
+   "signature": {
+    "convention": "__thiscall",
+    "return": "SaveToken",
+    "hiddenReturn": false,
+    "params": [
+     {
+      "name": "this",
+      "type": "COfficersChange*"
+     }
+    ]
+   },
+   "labels": []
+  },
+  {
+   "rva": 2017440,
+   "namespace": "COfficerRatioChange",
+   "name": "GetSaveToken",
+   "confidence": "CERTAIN",
+   "evidence": "Slot 6: answers 0x543, `officers_ratio`. Bare `ret` at 0x5EC8AF; abuts COfficersChange's above and CThreatChange's below.\n(reversing/findings/FINDINGS-officers.md)",
+   "signature": {
+    "convention": "__thiscall",
+    "return": "SaveToken",
+    "hiddenReturn": false,
+    "params": [
+     {
+      "name": "this",
+      "type": "COfficerRatioChange*"
+     }
+    ]
+   },
+   "labels": []
+  },
+  {
    "rva": 2017456,
    "namespace": "CThreatChange",
    "name": "GetSaveToken",
@@ -139120,6 +139278,52 @@
    "labels": []
   },
   {
+   "rva": 2037312,
+   "namespace": "COfficersChange",
+   "name": "COfficersChange",
+   "confidence": "CERTAIN",
+   "evidence": "CCountryHistoryEntry's constructor (0x5EEA40) with the country, then the class's table (0x15C9A54), +0x10 = 0 and +0x14 = 0. `ret 4`. One caller: CCountryHistory::LoadEntry's `officers` case at 0x5EDC88, on 0x18 bytes from operator new (0x5EDC53). See reversing/findings/FINDINGS-officers.md, section 2.\n(reversing/findings/FINDINGS-officers.md)",
+   "signature": {
+    "convention": "__thiscall",
+    "return": "COfficersChange*",
+    "hiddenReturn": false,
+    "params": [
+     {
+      "name": "this",
+      "type": "COfficersChange*"
+     },
+     {
+      "name": "country",
+      "type": "CCountry*"
+     }
+    ]
+   },
+   "labels": []
+  },
+  {
+   "rva": 2037408,
+   "namespace": "COfficersChange",
+   "name": "Apply",
+   "confidence": "CERTAIN",
+   "evidence": "**`officers = N` in a country's history sets the pool outright.** Slot 7, one holder. Forward: +0x14 = the country's officers (CCountry +0xC4), then CCountry::SetOfficers(country, +0x10). Backward: SetOfficers(country, +0x14). No floor, no cap, and the units' officers are not looked at - but in a new game CInGameIdler::Enter's sum over the order of battle (0x65B651) is added on top afterwards, the history having been applied first. `ret 4` at 0x5F1727. N is read by ParseFixedPoint, so thousandths. No country file of Their Finest Hour or of BlackICE uses the key (grep of both history/countries folders, 2026-11-21). See reversing/findings/FINDINGS-officers.md, section 2.\n(reversing/findings/FINDINGS-officers.md)",
+   "signature": {
+    "convention": "__thiscall",
+    "return": "void",
+    "hiddenReturn": false,
+    "params": [
+     {
+      "name": "this",
+      "type": "COfficersChange*"
+     },
+     {
+      "name": "forward",
+      "type": "bool"
+     }
+    ]
+   },
+   "labels": []
+  },
+  {
    "rva": 2037552,
    "namespace": "COfficersChange",
    "name": "SaveContents",
@@ -139156,6 +139360,52 @@
      {
       "name": "this",
       "type": "CCountryManpowerChange*"
+     },
+     {
+      "name": "forward",
+      "type": "bool"
+     }
+    ]
+   },
+   "labels": []
+  },
+  {
+   "rva": 2038176,
+   "namespace": "COfficerRatioChange",
+   "name": "COfficerRatioChange",
+   "confidence": "CERTAIN",
+   "evidence": "CCountryHistoryEntry's constructor with the country, then the class's table (0x15C9A78). One caller: CCountryHistory::LoadEntry's `officers_ratio` case at 0x5EDE2C, on 0x18 bytes from operator new (0x5EDDF7), the value read by ParseFixedPoint at 0x5EDDF2 and stored into +0x10 by 0x5FE270. See reversing/findings/FINDINGS-officers.md, section 5.\n(reversing/findings/FINDINGS-officers.md)",
+   "signature": {
+    "convention": "__thiscall",
+    "return": "COfficerRatioChange*",
+    "hiddenReturn": false,
+    "params": [
+     {
+      "name": "this",
+      "type": "COfficerRatioChange*"
+     },
+     {
+      "name": "country",
+      "type": "CCountry*"
+     }
+    ]
+   },
+   "labels": []
+  },
+  {
+   "rva": 2038272,
+   "namespace": "COfficerRatioChange",
+   "name": "Apply",
+   "confidence": "CERTAIN",
+   "evidence": "**`officers_ratio = N` in a country's history writes CCountry +0x1C**, which settles the loader's case FINDINGS-unitstart.md left open. Slot 7, one holder. Forward: +0x14 = the country's +0x1C, then country +0x1C = +0x10. Backward: country +0x1C = +0x14. `ret 4` at 0x5F1A7F. It does not touch officers (+0xC4) or OfficerRatio (+0xD4): the figure is only read as a new game starts, by CInGameIdler::Enter. See reversing/findings/FINDINGS-officers.md, section 5.\n(reversing/findings/FINDINGS-officers.md)",
+   "signature": {
+    "convention": "__thiscall",
+    "return": "void",
+    "hiddenReturn": false,
+    "params": [
+     {
+      "name": "this",
+      "type": "COfficerRatioChange*"
      },
      {
       "name": "forward",
@@ -148367,6 +148617,25 @@
    "signature": {
     "convention": "__thiscall",
     "return": "void",
+    "hiddenReturn": false,
+    "params": [
+     {
+      "name": "this",
+      "type": "CInGameIdler*"
+     }
+    ]
+   },
+   "labels": []
+  },
+  {
+   "rva": 2502560,
+   "namespace": "CInGameIdler",
+   "name": "IsGameReady",
+   "confidence": "TENTATIVE",
+   "evidence": "**Slot 57 of CInGameIdler, and the one test between a frame and its AI pass.** 0x662FA0 to the bare `ret` at 0x662FC9, three exits: false while top_bar (+0x1318) is null; else true where the in-game lobby (+0x1CD0) exists with its byte +0xF5 set; else `multiplayer (+0x68) == 0`. top_bar is stored once, at 0x65D73C in CInGameIdler::Enter, after a new game's two days and with no jump over it, so in single player this answers false only before Enter has built the interface and true on every frame after. CInGameIdler::Update calls it at 0x656023 (Update_AIPassGate). The name is ours (likely, from what it gates: Update's AI pass and, by the record's top_bar comment, the daily pass's adding of ministers on their start date); the body is read whole. See reversing/findings/FINDINGS-startshares.md, section 10.\n(reversing/findings/FINDINGS-startshares.md)",
+   "signature": {
+    "convention": "__thiscall",
+    "return": "bool",
     "hiddenReturn": false,
     "params": [
      {
@@ -173440,7 +173709,7 @@
    "namespace": "CTechMember",
    "name": "CTechMember",
    "confidence": "CERTAIN",
-   "evidence": "**One row of the licence window**, 0x80 bytes, window `prod_share_entry` (interface/diplomacydialog.gui) at +0x20; the type at +0x28, a checkbox observer glue at +0x30 on `select_frame` (OnClicked through 0x67A310, and 0x779580), the dialog at +0x68, **the buyer (the action's actor) at +0x6C/+0x70 and the seller (its recipient) at +0x74/+0x78**.\n- `counter_type` = the sprite 'GFX_counter_' + the type's key where the gfx database has one; otherwise the file's GFX_temp_unit_icon.\n- `name` = where the seller has a current model of the type (CHistoricalModelSet::PickCurrentModel of seller->historical_models[type index]): **'(\u00a7Y' + that model's name + ('+*' unless it is also the model the seller's levels match exactly, CHistoricalModelSet::FindCurrentModel) + '\u00a7W)'** - only the bracketed model, not the type's name; with no model, the type's name (its slot 6).\n- `select_frame` is **disabled** (+0x136 = 0) where the buyer's manpower is below one unit's: build_cost_manpower * max(1000 + build_cost_mp_by_unit_type, one twentieth) / 1000.\n- every element is tagged with the group 'message_dialog'.\n`ret 0x18`. The class is RTTI's.\n(reversing/findings/FINDINGS-tradeui.md)",
+   "evidence": "**One row of the licence window**, 0x80 bytes, window `prod_share_entry` (interface/diplomacydialog.gui) at +0x20; the type at +0x28, a checkbox observer glue at +0x30 on `select_frame` (OnClicked through 0x67A310, and 0x779580), the dialog at +0x68, **the buyer (the action's actor) at +0x6C/+0x70 and the seller (its recipient) at +0x74/+0x78**.\n- `counter_type` = the sprite 'GFX_counter_' + the type's key where the gfx database has one; otherwise the file's GFX_temp_unit_icon.\n- `name` = where the seller has a current model of the type (CHistoricalModelSet::PickCurrentModel of seller->historical_models[type index]): **'(\u00a7Y' + that model's name + ('+*' unless it is also the model the seller's levels match exactly, CHistoricalModelSet::FindCurrentModel) + '\u00a7W)'** - only the bracketed model, not the type's name; with no model, the type's name (its slot 6).\n- `select_frame` is **disabled** (+0x136 = 0) where the buyer's manpower is below one unit's: build_cost_manpower * max(1000 + build_cost_mp_by_unit_type, one twentieth) / 1000.\n- every element is tagged with the group 'message_dialog'.\n`ret 0x18`. The class is RTTI's.\n\n**The row's text and grey test to the instruction (read again 2026-11-21).** The model: set = seller->historical_models (+0x48)[type->type_index (+0x24)]; exact = CHistoricalModelSet::FindCurrentModel(set) at 0x778DD3, best = CHistoricalModelSet::PickCurrentModel(set) at 0x778DEC - both against a throwaway sub unit of the type at the **seller's current** technology levels. best null (a type with no model): `name` is the type's name (slot 6) and nothing else, no colour escape. Otherwise `name` = the literal `(\u00a7Y` (0x15C76AC) + CHistoricalModel_GetName(best) + the suffix + the literal `\u00a7W)` (0x15D1394), where **the suffix is `+*` (0x15C76B0) where best is not the same model object as exact - which includes exact being null - and empty where they are the same** (`cmp esi,[ebp+0x18]; jne` at 0x778E00). The row therefore never shows the type's own name beside a model. No localisation key is used for the row's text beyond what GetName and slot 6 look up. The grey test at 0x779109..0x77915B: need = build_cost_manpower (+0xFC) * max(1000 + buyer->technology_status (+0xDF8)->build_cost_mp_by_unit_type (+0x25C)[type_index], g_OneTwentieth = 50) / 1000, a 64-bit product truncated; `cmp need, buyer->Manpower (+0xBCC); jle` - the box is disabled only where **need > manpower**, strictly, and for **one** unit here (the dialog starts at 1 x 1; CTechMember::Update takes over with the whole order each frame). The row shows no figure: its window `prod_share_entry` has only `select_frame`, `counter_type` and `name`.\n(reversing/findings/FINDINGS-tradeaid.md)",
    "signature": {
     "convention": "__stdcall",
     "return": "CTechMember*",
@@ -173727,7 +173996,7 @@
    "namespace": "CLicenceTechnologyDialog",
    "name": "BuildUnitList",
    "confidence": "CERTAIN",
-   "evidence": "**Which unit types a licence may be bought for.** Every type of the sub unit database (+0x1C) whose slot 9 answers true, that is buildable (+0x36), usable by the buyer (SubUnitDefinitionIsUsableBy), that the **seller** can still build (CCountry::CountMaxUnitsStillBuildable >= 1), and that is not a capital ship (+0x2F); where the buyer can build it too, only if the buyer's version is worth no more than the seller's (GetSubUnitDefinitionCombatValue of each country's definition made by 0x507500). Each is a CTechMember row of `tech_list`. `ret 4`.\n(reversing/findings/FINDINGS-tradeaid.md)",
+   "evidence": "**Which unit types a licence may be bought for, and in what order.** Extent 0x77B690 to `ret 4` at 0x77B9C2. buyer = the country of the dialog's action's actor (+0x8/+0xC), seller = of its recipient (+0x10/+0x14). It walks g_CSubUnitDataBase's definition array (+0x1C..+0x20) from first to last - **type_index order, and nothing sorts afterwards** - and a type gets a row where all of these hold, tested in this order:\n1. its slot 9 answers true (ReturnTrue for a real definition, ReturnFalse for the null one) - 0x77B853;\n2. is_buildable (+0x36) is set - 0x77B859;\n3. SubUnitDefinitionIsUsableBy(**buyer**->tag (+0xCA4), type) - 0x77B86A: the type's `usable_by` is empty or names the buyer;\n4. **seller**->CountMaxUnitsStillBuildable(type) >= 1 (`dec eax; js` at 0x77B87C) - so the seller has the type activated by its technology, is in its `usable_by`, passes its `available_trigger`, and is under its own minimum_of_type / max_percentage_of_type cap;\n5. **only where buyer->CountMaxUnitsStillBuildable(type) >= 1 as well** (0x77B883; 0 or less jumps straight to test 6): value(seller) = GetSubUnitDefinitionCombatValue(MakeCountrySubUnitDefinition(seller, type)) and value(buyer) likewise for the buyer; `cmp [buyer], seller; jg` at 0x77B8C4 skips the type where **buyer > seller**, signed. So it is listed where buyer <= seller: **a tie is listed**, and a type the buyer cannot build itself is listed with no comparison at all;\n6. is_capital (+0x2F) is clear - 0x77B8D2, on both paths.\nEach listed type is a `new` 0x80 CTechMember(seller tag, buyer tag, g_CCurrentGameState +0xBE8, dialog, type), appended to the `tech_list` list box (its slot 4 with 1). After the walk the dialog's window (+4, its +0x18 table's slot 30) is handed the group name 'message_dialog'. **Nothing else is tested**: not war between the two, not the type being land, sea or air, not transports or submarines, not the buyer's technology (a type the buyer has not activated passes through the no-comparison arm), not the buyer's manpower (the row greys instead). The list is built once, by the constructor; nothing rebuilds it while the window is open. See reversing/findings/FINDINGS-tradeaid.md, section C.2a.\n(reversing/findings/FINDINGS-tradeaid.md)",
    "signature": {
     "convention": "__stdcall",
     "return": "void",
@@ -246929,6 +247198,15 @@
    "type": null
   },
   {
+   "rva": 902885,
+   "namespace": "",
+   "name": "RunHourlyAITrade_InGameGate",
+   "kind": "instruction",
+   "confidence": "CERTAIN",
+   "evidence": "`cmp byte ptr [esi+0xDA4], 0; je 0x4DC7E5` - **the AI's trade rolls and its Lua are behind in_game**, and the two MT19937 draws on the AI generator come after this test and the `country->ai (+0x1D8) != 0` test at 0x4DC6F5. in_game is set at 0x65D126, after a new game's two days and its entry hour, so **the hourly pass the entry runs (hour 0's slice of the country list: `---`, REB and the next two) draws nothing and trades nothing**: a new game's first trade is the first played hour's slice, and the countries of hour 0's slice first trade a day later. It also means the entry takes no draw on the AI generator here, which the ministers' countdowns (CInGameIdler_Ctor_StartAI) rest on. See reversing/findings/FINDINGS-startshares.md, section 10.\n(reversing/findings/FINDINGS-startshares.md)",
+   "type": null
+  },
+  {
    "rva": 903882,
    "namespace": "",
    "name": "MonthlyTechDecay_ReadBaseTechDecay",
@@ -248198,6 +248476,15 @@
    "type": null
   },
   {
+   "rva": 2396699,
+   "namespace": "",
+   "name": "CInGameIdler_Ctor_StartAI",
+   "kind": "instruction",
+   "confidence": "CERTAIN",
+   "evidence": "`call CGameState::StartAI` in the CInGameIdler constructor (0x6474A0) - StartAI's one caller, and no jump of the constructor passes over it. **So every country's CEU3AI and its ministers are made when the in-game screen is constructed, before CInGameIdler::Enter, for a new game and a load alike**, and the ministers' Enable draws (CEU3AI::CreateMinisters: foreign, production, espionage, tech, politics; % 3 + 1 but the espionage minister's % 10 + 1) are the AI generator's (CGameState +0x124) first draws of the process, in the country list's order with `---` first. Nothing of this is saved: a load makes them again. **Measured for a new game** (the record had only a load's): with the generator seeded 5 - the seed found on the maintainer's machine, FINDINGS-liveread.md section 106 - and Ireland played and drawing nothing, the one tech minister of the hour-0 class (list index % 24 == 21: VIC, OMN, TIB, BRA) with countdown 1 is Vichy's, and in eight bookmark start saves Vichy's are the only leadership shares ever moved (in the four where Vichy exists), Oman's, Tibet's and Brazil's never; and New Zealand's politics minister (index 79, hour (79 + 17) % 24 = 0) has countdown 1. Not skipping the played country gives Vichy 3 and New Zealand 2. See reversing/findings/FINDINGS-startshares.md, section 10.\n(reversing/findings/FINDINGS-startshares.md)",
+   "type": null
+  },
+  {
    "rva": 2424592,
    "namespace": "",
    "name": "TutorialFinishedRequestsMenu",
@@ -248324,6 +248611,24 @@
    "type": null
   },
   {
+   "rva": 2449231,
+   "namespace": "",
+   "name": "Update_ClockPauseGate",
+   "kind": "instruction",
+   "confidence": "CERTAIN",
+   "evidence": "`cmp byte ptr [ebx+0x12D8], 0; jne 0x65600B` - **the pause gates the clock and nothing else in the frame**: while paused (+0x12D8) CInGameIdler::Update jumps over CCurrentGameState::AdvanceClock (0x656006) to the store of this frame's time (+0x1930), so no CHourlyTickCommand is posted. The pump of the command queue (0x655AEF, above it) and the AI pass (0x656278, below it) are not behind it. So commands posted while the game stands paused - the entry's, and the first frame's AI pass's - are still executed, on the next frame. See reversing/findings/FINDINGS-startshares.md, section 10.\n(reversing/findings/FINDINGS-startshares.md)",
+   "type": null
+  },
+  {
+   "rva": 2449443,
+   "namespace": "",
+   "name": "Update_AIPassGate",
+   "kind": "instruction",
+   "confidence": "CERTAIN",
+   "evidence": "`call [vftable+0xE4]` (slot 57, CInGameIdler::IsGameReady) then `test al, al; je 0x65644F` - **the only test between a frame of CInGameIdler::Update and CGameState::RunAIPass at 0x656278, and it does not ask the pause.** Between 0x65600B and 0x656278 the other branches are the once-a-process multiplayer kick (`cmp byte [0x1BEA470], 0` at 0x65602D, `cmp byte [idler+0x68], 0` at 0x65603A - single player skips to 0x6561EB) and the inlined game-state accessor. So in single player every frame after Enter offers the AI pass, paused or not, and RunAIPass's own latch (ai_pass_done, +0xC68) is what makes it once an hour. **After a new game's entry the latch is clear** - the entry's own RunHourlyPass (the tail of RunSupplyAndConvoyIterations) clears it at 0x682B1D - **so the first frame runs one AI pass at the start hour, hour 0, with the clock standing**: Enter leaves the game paused (Enter_SetPaused) and Update_ClockPauseGate keeps AdvanceClock from posting an hour. Its commands go on the session's queue and are run by the next frame's CInGameIdler_PumpSessions (0x655AEF), before any hourly tick can have been posted. A loaded game gets two passes at the save's hour: Enter's own serial loop (Enter_ProcessAIOnLoadOnly) and this one, the latch having been cleared by CGameState::ResetSession (ResetSession_ClearAiPassDone). See reversing/findings/FINDINGS-startshares.md, section 10.\n(reversing/findings/FINDINGS-startshares.md)",
+   "type": null
+  },
+  {
    "rva": 2469995,
    "namespace": "",
    "name": "CInGameIdler_Enter_StrategicResourcesOnlyOnLoad",
@@ -248393,6 +248698,15 @@
    "kind": "instruction",
    "confidence": "CERTAIN",
    "evidence": "**Entering a game runs every country's ten shares with nothing to share out.** In CInGameIdler::Enter's per-country pass after the information caches (VA 0x65C170 on; FINDINGS-savegame.md A.5's \"the 6+4 distributions\"), for each country of the list, after 0x4E21E0, 0x4E39C0 and 0x4DDD80: the loop at VA 0x65C1B0..0x65C1E5 calls **slot 0 of each of the six IC shares** (CCountry +0x5F4, `cmp edi, 0x18`) with (&out, an __int64 available of **0**, flag **1**), and the loop at VA 0x65C1E9..0x65C21E the same on the four leadership shares (+0x5E4, `cmp edi, 0x10`); then, where +0x640 is above 0, slot 4 of the fourth leadership share (CDistributeResearch::ShareAmongProjects) at VA 0x65C237; then, for a country owning a province (+0xCF8) that is not REB and whose strategy is neither initialized (+0x48C+0x14) nor static (+0x15), CAIStrategy::Rebuild at VA 0x65C282. Nothing tests loaded_from_save here, so a loaded game runs it too. What the shares do with nothing: **the upgrade share moves every doctrine a brigade is behind in a level** (CDistributeUpgrade::Distribute reads no flag and a doctrine costs nothing); reinforcement moves nothing (it acts only while its budget is above 0); production reads the flag and skips the AddProgress(0) a line would get with an empty pool (0x51A213). **But reinforcement and upgrade both zero and count again their needs** - reinforcement_cost (+0xA98), reinforcement_manpower_needed (+0xA9C), reinforcement_manpower_used (+0xAA0, left at 0) and upgrade_cost (+0xAA4) - which they do whether or not anything is spent. In a new game the block at VA 0x65C7F0 (the two days) comes after this, and each day's shares count them again, so **a new game's first screen shows the second day's needs** and a loaded game's this run's; neither is saved. unit_demand is written by no share and by nothing in Enter (RunCountryDailyPass_CarriageDemand). Of the ten bodies only CDistributeConsumerGoods (0x518DE8) and CDistributeProduction read the flag; what consumer goods does with it, and what espionage and research do with nothing, was not followed. See reversing/findings/FINDINGS-laterstart.md, sections 10 and 18.\n(reversing/findings/FINDINGS-laterstart.md)",
+   "type": null
+  },
+  {
+   "rva": 2475831,
+   "namespace": "",
+   "name": "Enter_SetPaused",
+   "kind": "instruction",
+   "confidence": "CERTAIN",
+   "evidence": "`mov byte ptr [ebx+0x12D8], 1` in CInGameIdler::Enter - **every game comes up paused, a new one and a loaded one alike**: the store sits before the new-game/load branch at 0x65C7F0 (`mov cl, [state+0xD9C]`; `jne 0x65CC6E` at 0x65C7FC skips the two days for a load) and no forward jump in Enter passes over it. A second store at 0x6606E8 is under multiplayer (+0x68). With Update_ClockPauseGate this is why no hourly tick can be posted in the first frame, so the first frame's AI pass (Update_AIPassGate) and the next frame's drain of what it posted both come before the first tick. See reversing/findings/FINDINGS-startshares.md, section 10.\n(reversing/findings/FINDINGS-startshares.md)",
    "type": null
   },
   {
@@ -248549,6 +248863,15 @@
    "type": null
   },
   {
+   "rva": 2606559,
+   "namespace": "",
+   "name": "ResetSession_ClearAiPassDone",
+   "kind": "instruction",
+   "confidence": "CERTAIN",
+   "evidence": "`mov byte ptr [ebx+0xC68], 0` in CGameState::ResetSession - **the AI's hourly latch (ai_pass_done) is cleared by the reset every load begins with**, as the constructor clears it (0x67D480). That is why a loaded game, which runs no hourly pass while it is entered, still gets an AI pass in its first frame on top of Enter's own serial one (Enter_ProcessAIOnLoadOnly): two passes at the save's hour, each counting every minister's countdown down. A new game needs neither clear: its entry's own RunHourlyPass clears the latch at its end (0x682B1D). The record's 'a byte-exact sweep finds no other clear' on RunAIPass and the field missed these two. See reversing/findings/FINDINGS-startshares.md, section 10.\n(reversing/findings/FINDINGS-startshares.md)",
+   "type": null
+  },
+  {
    "rva": 2608825,
    "namespace": "",
    "name": "LoadFromSave_SetLoadedFromSave",
@@ -248663,6 +248986,15 @@
    "kind": "instruction",
    "confidence": "CERTAIN",
    "evidence": "`cmp byte ptr [esi+0xD9D], 0; jne 0x683055` - **the only test between a day's turn and RunDailyEventPass**: tutorial_active (+0xD9D) set skips the lazy construction of the event list and the call at 0x683050; nothing else does. RunDailyPass reads neither in_game (+0xDA4) nor loaded_from_save (+0xD9C) anywhere in its body (0x682C20-0x683077), and neither do RunDailyEventPass, FireEvent, RunCountryDailyPass, RunDailyProvincePass, CCountry_Surrender, RunSupplyAndConvoyIterations, RunMonthlyPass or RebuildCountryEventCandidates. **So the events are asked from the global daily pass, not the per-country one** (RunCountryDailyPass, 0x4DA530, has no event call), after the country loop (0x682E1A), the province loop (0x682E4B) and the rebel factions (0x682E78) and before RunIntelRefresh (0x683056) and VictoryConditions_DailyCheck (0x683062) - **and they are asked on both of a new game's entry days**, CInGameIdler::Enter's RunDailyPass at 0x65CB2E and RunSupplyAndConvoyIterations' at 0x679157, with in_game still 0. What keeps a mean-time-to-happen event from firing there is not a flag but the candidate lists being empty: see CCountry_Reset_ClearEventCandidates and RunSupplyAndConvoyIterations_SecondDay. RunMonthlyPass's rebuild of the candidates has the same single gate at 0x683C69. See reversing/findings/FINDINGS-startshares.md, section 7.\n(reversing/findings/FINDINGS-startshares.md)",
+   "type": null
+  },
+  {
+   "rva": 2634305,
+   "namespace": "",
+   "name": "StartAI_UnplayedOrLocalPlayerGate",
+   "kind": "instruction",
+   "confidence": "CERTAIN",
+   "evidence": "`cmp byte ptr [eax+0x34], 0; jne 0x683262` on the session (in_game_screen slot 18), reached only where played_countries_array[i] (+0xBCC) is null, and otherwise `cmp [state+0xC34], country->id; jne 0x6834C8` - **CGameState::StartAI does not give every country a CEU3AI: a country nobody plays gets one where this machine may post (session +0x34 - single player or the host), and any other country only when it is the local player's.** Then, with a scenario set (+0xD0C), only a country on the scenario's list (+0x88, nodes of {?, id, ?, next}). In single player that is every country, the played one included; the played country's ministers are then CEU3AI::CreateMinisters' business. Refines the record's 'walks every country'. See reversing/findings/FINDINGS-startshares.md, section 10.\n(reversing/findings/FINDINGS-startshares.md)",
    "type": null
   },
   {
@@ -249023,6 +249355,15 @@
    "kind": "instruction",
    "confidence": "CERTAIN",
    "evidence": "`cmp ebx, [esp+0x50]; je 0x498808` - if every freshly computed objective matched an existing one on province and priority, CEU3AI::GenerateUnitObjectives posts no CSetPlanObjectivesCommand at all. This is the whole consequence of the priority comparison at 0x49871A: a priority a mod or the interface writes that differs from the AI's own `victory_points x 20 + bonuses` makes this test fail, so the AI reposts its own list - with its own priorities - that hour.\n(reversing/findings/FINDINGS-negatives.md)",
+   "type": null
+  },
+  {
+   "rva": 4838945,
+   "namespace": "",
+   "name": "AIForeignMinister_SkipFirstWork",
+   "kind": "instruction",
+   "confidence": "CERTAIN",
+   "evidence": "`cmp byte ptr [ebx+0x70], 0` with `mov dword [ebx+0x30], 1` and `je 0x89D64B` after it, the taken-not arm `mov byte [ebx+0x70], 0` and the epilogue - **a foreign minister's first DoWork only re-arms its countdown and clears the byte the constructor set, before the hour test at 0x89D64B**. So in the one AI pass of a new game's hour 0 no foreign minister can act: one whose countdown was drawn 1 spends its skip there and first works at its own hour, (id + 13) % 24, of the first day (never hour 0 again that day); one drawn 2 or 3 spends it in the second or third hour. In a load's two passes a countdown of 1 spends the skip in Enter's pass and can work in the first frame's. See reversing/findings/FINDINGS-startshares.md, section 10.\n(reversing/findings/FINDINGS-startshares.md)",
    "type": null
   },
   {
@@ -315778,11 +316119,22 @@
     {
      "slot": 57,
      "rva": 2502560,
-     "name": "vf_57",
-     "named": false,
-     "typed": false,
+     "name": "IsGameReady",
+     "named": true,
+     "typed": true,
      "own": true,
-     "comment": "slot 57, 00662FA0"
+     "comment": "slot 57, 00662FA0 - named by BiceLib, typed from the findings",
+     "signature": {
+      "convention": "__thiscall",
+      "return": "bool",
+      "hiddenReturn": false,
+      "params": [
+       {
+        "name": "this",
+        "type": "CInGameIdler*"
+       }
+      ]
+     }
     },
     {
      "slot": 58,
@@ -341376,6 +341728,256 @@
      "typed": false,
      "own": false,
      "comment": "slot 21, 00A92590 - CDiplomaticAction's slot, named by BiceLib"
+    }
+   ]
+  },
+  {
+   "name": "COfficerRatioChange_vftable",
+   "class": "COfficerRatioChange",
+   "rva": 18651768,
+   "objectOffset": 0,
+   "slots": [
+    {
+     "slot": 0,
+     "rva": 2032288,
+     "name": "Release",
+     "named": true,
+     "typed": false,
+     "own": false,
+     "comment": "slot 0, 005F02A0 - CHistoryEntry's slot, named by BiceLib"
+    },
+    {
+     "slot": 1,
+     "rva": 375568,
+     "name": "Save",
+     "named": true,
+     "typed": true,
+     "own": false,
+     "comment": "slot 1, 0045BB10"
+    },
+    {
+     "slot": 2,
+     "rva": 2038416,
+     "name": "SaveContents",
+     "named": true,
+     "typed": true,
+     "own": true,
+     "comment": "slot 2, 005F1A90"
+    },
+    {
+     "slot": 3,
+     "rva": 6799440,
+     "name": "Load",
+     "named": true,
+     "typed": true,
+     "own": false,
+     "comment": "slot 3, 00A7C050"
+    },
+    {
+     "slot": 4,
+     "rva": 6800304,
+     "name": "LoadKey",
+     "named": true,
+     "typed": false,
+     "own": false,
+     "comment": "slot 4, 00A7C3B0 - CPersistent's slot, named by BiceLib, typed from the findings",
+     "signature": {
+      "convention": "__thiscall",
+      "return": "void",
+      "hiddenReturn": false,
+      "params": [
+       {
+        "name": "this",
+        "type": "CPersistent*"
+       },
+       {
+        "name": "parse",
+        "type": "CParseContext*"
+       },
+       {
+        "name": "key",
+        "type": "SaveToken"
+       }
+      ]
+     }
+    },
+    {
+     "slot": 5,
+     "rva": 7075984,
+     "name": "AfterLoad",
+     "named": true,
+     "typed": false,
+     "own": false,
+     "comment": "slot 5, 00ABF890 - CPersistent's slot, named by BiceLib, typed from the findings",
+     "signature": {
+      "convention": "__thiscall",
+      "return": "void",
+      "hiddenReturn": false,
+      "params": [
+       {
+        "name": "this",
+        "type": "CPersistent*"
+       }
+      ]
+     }
+    },
+    {
+     "slot": 6,
+     "rva": 2017440,
+     "name": "GetSaveToken",
+     "named": true,
+     "typed": true,
+     "own": true,
+     "comment": "slot 6, 005EC8A0 - named by BiceLib"
+    },
+    {
+     "slot": 7,
+     "rva": 2038272,
+     "name": "Apply",
+     "named": true,
+     "typed": true,
+     "own": true,
+     "comment": "slot 7, 005F1A00 - named by BiceLib, typed from the findings",
+     "signature": {
+      "convention": "__thiscall",
+      "return": "void",
+      "hiddenReturn": false,
+      "params": [
+       {
+        "name": "this",
+        "type": "COfficerRatioChange*"
+       },
+       {
+        "name": "forward",
+        "type": "bool"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "COfficersChange_vftable",
+   "class": "COfficersChange",
+   "rva": 18651732,
+   "objectOffset": 0,
+   "slots": [
+    {
+     "slot": 0,
+     "rva": 2032288,
+     "name": "Release",
+     "named": true,
+     "typed": false,
+     "own": false,
+     "comment": "slot 0, 005F02A0 - CHistoryEntry's slot, named by BiceLib"
+    },
+    {
+     "slot": 1,
+     "rva": 375568,
+     "name": "Save",
+     "named": true,
+     "typed": true,
+     "own": false,
+     "comment": "slot 1, 0045BB10"
+    },
+    {
+     "slot": 2,
+     "rva": 2037552,
+     "name": "SaveContents",
+     "named": true,
+     "typed": true,
+     "own": true,
+     "comment": "slot 2, 005F1730"
+    },
+    {
+     "slot": 3,
+     "rva": 6799440,
+     "name": "Load",
+     "named": true,
+     "typed": true,
+     "own": false,
+     "comment": "slot 3, 00A7C050"
+    },
+    {
+     "slot": 4,
+     "rva": 6800304,
+     "name": "LoadKey",
+     "named": true,
+     "typed": false,
+     "own": false,
+     "comment": "slot 4, 00A7C3B0 - CPersistent's slot, named by BiceLib, typed from the findings",
+     "signature": {
+      "convention": "__thiscall",
+      "return": "void",
+      "hiddenReturn": false,
+      "params": [
+       {
+        "name": "this",
+        "type": "CPersistent*"
+       },
+       {
+        "name": "parse",
+        "type": "CParseContext*"
+       },
+       {
+        "name": "key",
+        "type": "SaveToken"
+       }
+      ]
+     }
+    },
+    {
+     "slot": 5,
+     "rva": 7075984,
+     "name": "AfterLoad",
+     "named": true,
+     "typed": false,
+     "own": false,
+     "comment": "slot 5, 00ABF890 - CPersistent's slot, named by BiceLib, typed from the findings",
+     "signature": {
+      "convention": "__thiscall",
+      "return": "void",
+      "hiddenReturn": false,
+      "params": [
+       {
+        "name": "this",
+        "type": "CPersistent*"
+       }
+      ]
+     }
+    },
+    {
+     "slot": 6,
+     "rva": 2017424,
+     "name": "GetSaveToken",
+     "named": true,
+     "typed": true,
+     "own": true,
+     "comment": "slot 6, 005EC890 - named by BiceLib"
+    },
+    {
+     "slot": 7,
+     "rva": 2037408,
+     "name": "Apply",
+     "named": true,
+     "typed": true,
+     "own": true,
+     "comment": "slot 7, 005F16A0 - named by BiceLib, typed from the findings",
+     "signature": {
+      "convention": "__thiscall",
+      "return": "void",
+      "hiddenReturn": false,
+      "params": [
+       {
+        "name": "this",
+        "type": "COfficersChange*"
+       },
+       {
+        "name": "forward",
+        "type": "bool"
+       }
+      ]
+     }
     }
    ]
   },

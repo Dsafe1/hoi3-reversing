@@ -28,9 +28,9 @@ how many objects a census found (taken 2026-09-20).
 | `read` | 188 |
 | `placed` | 137 |
 | `keys` | 74 |
-| `part` | 186 |
+| `part` | 188 |
 | `named` | 5 |
-| `RTTI` | 551 |
+| `RTTI` | 549 |
 | **all** | **1141** |
 
 ## What to read next
@@ -166,7 +166,7 @@ These carry a game in progress. Their `LoadKey` is the grammar of a save block.
 | `CConvoyConstruction` | `CConstruction` |  | 1 | 1/1 | 6 | CConstruction.hpp | 40 | placed |  |
 | `CConvoyEscortOrder` | `CNavalOrder` |  |  | 1/3 | 8 |  |  | placed |  |
 | `CConvoyRaid` | `CNavalOrder` |  |  | 1/1 | 7 |  | 62 | placed |  |
-| `CCountry` | `CPersistent` |  | 287 + 71 lua | 69/126 | 178 | CCountry.hpp | 108 | read |  |
+| `CCountry` | `CPersistent` |  | 287 + 71 lua | 69/126 | 179 | CCountry.hpp | 108 | read |  |
 | `CCountryDate` | `CPersistent` |  |  | 1/2 | 1 |  |  | placed |  |
 | `CCountryHistory` | `CHistoryContainer` |  |  |  | 2 | CCountryHistory.hpp | 108 | keys | **read**: `history/countries`, where a date is a key. See GameClasses/CCountryHistory.hpp |
 | `CCountryValue` | `CPersistent` | 0x14 | 2 | 1/2 | 1 |  | 9,078 | placed |  |
@@ -543,7 +543,7 @@ Objects the game makes and never persists: managers, caches, the AI.
 | `CICCostComparator` | `CBrigadeSortInterface` |  |  |  |  |  |  | RTTI |  |
 | `CIcon` | `CButton` |  |  |  | 5 |  |  | RTTI |  |
 | `CIdler` |  |  |  |  |  |  |  | RTTI |  |
-| `CInGameIdler` | `CEU3Idler` `CLostDeviceInterface` `CReloadDispatcher` |  | 153 |  | 131 | CInGameIdler.hpp | 3 | read |  |
+| `CInGameIdler` | `CEU3Idler` `CLostDeviceInterface` `CReloadDispatcher` |  | 153 |  | 132 | CInGameIdler.hpp | 3 | read |  |
 | `CIngameSettingsScreen` | `CSettingsScreen` | 0x3E0 | 1 |  | 2 |  | 1 | part |  |
 | `CLandOrdersView` | `COrdersView` | 0x198 | 10 |  | 10 |  |  | read |  |
 | `CLawEntry` | `CStandardlistboxItem` | 0x88 | 4 |  | 3 |  | 16 | part |  |
@@ -1055,8 +1055,8 @@ One class per effect, trigger, command and decision the event scripts can use. E
 | `COOBChange` | `CCountryHistoryEntry` |  |  |  | 2 |  |  | RTTI |  |
 | `COccupationChange` | `CCountryHistoryEntry` | 0x20 | 3 |  | 4 |  |  | part |  |
 | `COfficerPoolEffect` | `CValueEffect` |  |  | 3/91 | 2 |  | 622 | RTTI |  |
-| `COfficerRatioChange` | `CCountryHistoryEntry` |  |  |  |  |  |  | RTTI |  |
-| `COfficersChange` | `CCountryHistoryEntry` |  |  |  |  |  |  | RTTI |  |
+| `COfficerRatioChange` | `CCountryHistoryEntry` | 0x18 | 2 |  | 3 |  |  | part |  |
+| `COfficersChange` | `CCountryHistoryEntry` | 0x18 | 2 |  | 3 |  |  | part |  |
 | `COilPoolEffect` | `CIntEffect` |  |  | 3/91 | 2 |  | 88 | RTTI |  |
 | `COption` | `COptionObservable` |  |  |  |  |  |  | RTTI |  |
 | `COrTrigger` | `CTrigger` | 0x40 |  | 2/153 | 5 |  | 5,033 | RTTI |  |
