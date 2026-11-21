@@ -528,3 +528,132 @@ calls it. `CHuman +0x4C` is each human's own date, read only by the multiplayer 
 
 Slot 48's meaning on the Supply button; whether every gated alert's flag starts clear; `create_resource`'s condition (read
 in outline only); what writes `CHuman +0x4C`; whether flag [2] starts at nought.
+
+## The credits screen (read 2026-11-21)
+
+*Read by the agent `credits`; fragment `credits-screen.json`. Addresses in this section are virtual addresses. [exe] marks a value hardcoded in the executable, [mod] one a file can change.*
+
+`credits_button` switches to view 7, `CCreditsScreen` (0x238 bytes, vftable `0x15CAD60`, source file `creditsscreen.cpp` by its own log strings). The class supplies four slots of the view table and one button handler:
+
+| | VA | does |
+| --- | --- | --- |
+| constructor | `0x60CD60` | stores its arguments, builds one button glue, **builds no interface** |
+| slot 1, Prepare | `0x60D400` | everything: clock, file, lines, 35 text boxes, the window |
+| slot 2, Show | `0xABF890` | the shared empty stub |
+| slot 3, Hide | `0x60DCC0` | detaches the glue from `back_button`, nothing else |
+| slot 4, Update | `0x60CEE0` | the scroll, once a frame |
+| `OnBack` | `0x60D1B0` | `back_button`'s handler |
+| destructor | `0x60D2E0` (slot 0 at `0x60CEB0`) | releases boxes, window, lines, clock |
+
+**Slot 4 of a front-end view is its per-frame update** (`confirmed`). `CFrontEnd::LaunchGame` (`0x6F07A0`), which `CFrontEnd::Update` calls every frame, tests `launch_requested` (+0x765) at `0x6F07D7`; where it is clear and `nudge_requested` (+0x766) is clear too, it calls the current view's slot 4 at `0x6F125A` and returns. Only `CCreditsScreen`, `CGameSetup` and `CMultiplayerMenuView` have a body there; the main menu, the tutorial list and Quick Start hold the empty stub.
+
+### 1. Construction
+
+The constructor is called once, from `CFrontEnd::Reload` (`0x6F3DCD`), with the front end, the gui (`CFrontEnd +0x60`), the graphics (`+0x20C`) and the address of `CFrontEnd +0x214`. It makes nothing visible.
+
+**Prepare runs on every switch to the view** and pushes exactly five names (`confirmed`, each by its string's address):
+
+| name | kind in `credits.gui` | how it is used |
+| --- | --- | --- |
+| `CreditsText` | top-level `instantTextBoxType` | made through gui slot 15 (`0xA7CA50`) for a plain line |
+| `CreditsTextBold` | top-level `instantTextBoxType` | the same for a bold line |
+| `CreditsWindow` | `windowType` | made through `CGui::CreateWindow` (slot 11), kept at +0x234, shown |
+| `back_button` | button in `CreditsWindow` | found with `FindButton` (window slot 13) and given the view's glue |
+| `interface/credits.txt` | file | the text |
+
+- **The text boxes are top-level gui objects, not children of the window.** Gui slot 15 looks the type up by name, builds the widget with no parent and pushes it on the gui's own object vector.
+- **A new box is hidden.** The widget's base constructor writes `is_open` (+0x43) = 0; it shows only when Update calls its slot 13.
+- **There is no background picture of the screen's own** (`confirmed`). `CreditsWindow` declares `backGround=""`, and the file's `CreditsBar` icon (`MenuCreditsBg`) is never made: neither `CreditsBar` nor `MenuCreditsBg` occurs anywhere in the executable (positive control: `CreditsText` is found by the same search).
+- What is behind the text is whatever the front end already shows. That this is `country_selection_panel`'s backdrop with `mainmenu_panel` hidden is `inferred` from section A.3; this reading did not open `CFrontEndState`'s Hide.
+- Everything about the window and the button is the file's [mod: `interface/credits.gui`]: `CreditsWindow` at CENTER (-71, -202), 420 x 500; `back_button` at (123, 431), `GFX_frontend_button2`, text `FE_BACK`, font `Arial_20`.
+- The install's base and `tfh/` copies of `credits.gui` are byte-identical.
+
+### 2. The text
+
+**The file** (`confirmed`): `interface/credits.txt`, pushed as that relative string to `FileExists` (`0xB84A20`) and then `VirtualFile_Open` (`0xA6C1B0`) for reading.
+
+- It is a virtual-filesystem path, so the search path decides which copy is read. That `tfh/interface/credits.txt` overrides the base game's and a mod's overrides both is `inferred` from the filesystem's general rule; the code here names no folder.
+- The install has both copies and they differ: the base one is For the Motherland's (287 lines), the `tfh` one Their Finest Hour's (181 lines). BlackICE ships its own `interface/credits.txt` and `credits.gui`.
+- The whole file is read into a zeroed buffer of its length and treated as bytes. No conversion is applied; the shipped files are Windows-1252 with CR LF line ends.
+
+**Failure** (`confirmed`):
+- A missing file logs `Failed to read interface/credits.txt file` (creditsscreen.cpp line 101).
+- A file that does not open, or has length <= 0, logs `File interface/credits.txt is empty!` (line 110).
+- In both cases Prepare returns before the window is made, so there is no Back button. See section 5.
+
+**Lines** (`confirmed`, the loop at `0x60D7E0`-`0x60D8EA`), one pass over the bytes:
+- A line ends at a byte `0x0A`, or at the file's last byte whatever that byte is.
+- The line is the bytes from its start up to but not including the ending byte.
+- If the line's first byte is **`0xA7`** (the section sign in Windows-1252), the line is **bold** and that byte is dropped.
+- That is all the markup there is [exe]: no comment character, no trimming, no tags, no colours, no images, no font change beyond the two types.
+- An empty line is an entry like any other - a blank row 20 units high.
+- Each entry is 0x20 bytes: the text and a bold byte at +0x1C, appended to the vector at +0x7C.
+
+In the `tfh` file 37 lines start with `0xA7`, 46 are blank, and no line has the byte anywhere but first.
+
+### 3. Layout and motion
+
+All numbers here are [exe] unless marked.
+
+**The start** (Prepare, only where at least one line was read):
+- `next_line` = 0.
+- 35 slots [exe: the immediate 0x23 in three loops]. Slot i is at x = 0, y = 260 + 20 i. 260 is `bottom_y` (220, immediate) + 40 (immediate); the spacing is the double 20.0 at `0x160A318`.
+- Each slot gets a box of `CreditsTextBold` or `CreditsText` by its line's bold flag, positioned with the box's slot 45 from the two floats truncated to ints, and given its line as text (the box's +0xD0 string, then its `CGuiText` through `0xB32880`).
+- The first 35 lines are consumed at once.
+
+**The frame** (Update), skipped entirely while the line vector is empty:
+
+    t  = clock.slot5()                      ; seconds
+    dt = t - last_time ; last_time = t
+    for each of the 35 slots, in order:
+        y -= dt * 20.0                      ; scroll_speed (+0x50); float 0x160A8DC
+        box.SetPosition((int)x, (int)y)     ; truncation toward nought
+        if y < -86:      box.Hide()         ; top_y (+0x74), immediate
+        else if y < 220: box.Show()         ; bottom_y (+0x78), immediate
+        if y < -86 and next_line < line count:
+            y += 700.0                      ; double 0x160A748
+            box.Release()                   ; the gui drops the old widget
+            box = new box by the next line's bold flag (hidden), text = that line
+            next_line++
+        else if y < -186: y = -186          ; top_y - 100
+    window.slot11()                         ; 0xAC11D0, not read
+
+- **Speed: 20 position units a second, upward, frame-rate independent** [exe]. The clock is made new by every Prepare from the platform factory, started, and read into `last_time`. It is the `CHighPerfWinClock` in seconds, by `FINDINGS-tooltips.md` section 3; that was not re-read here.
+- **The visible band is -86 <= y < 220** in the text box's own position frame. With the file's `orientation = "CENTER"` and `position = { 0 0 }` [mod] that is measured from the screen's centre - `inferred` for how the orientation applies to a parentless box.
+- There is **no clipping rectangle**: a box is wholly shown or wholly hidden by its y, so lines pop in at 220 and out at -86.
+- **Recycling.** A box that passes -86 takes the next line and re-enters 700 lower (35 x 20), exactly one spacing under the lowest box, so the column is continuous. The recycled box's first position is set on the next frame.
+- **Fonts, alignment, box size** come from the two types [mod: `credits.gui`]: `Arial12` and `Arial12_bold`, `format = centre`, `maxwidth = 500`, `maxheight = 32`, `fixedsize = yes`.
+- **Colour:** the code sets none; it is the font's own [mod].
+- **Line spacing** is the code's 20 [exe], not the box height.
+- **The end:** when `next_line` reaches the line count, nothing loops and nothing closes. Each box scrolls out, is hidden, and parks at y = -186. The screen stays as it is with only the Back button.
+- Derived, not read: line n (from 0) appears after (40 + 20 n) / 20 seconds and leaves after (346 + 20 n) / 20. For the 181-line `tfh` file the last line is gone at about 197 s.
+
+### 4. Input
+
+- **Only `back_button` closes it** (`confirmed` for the view; `inferred` for the absence of a key). The view has no key or click handling of its own - slots 5 to 13 are the shared stubs or `CFrontEndView`'s. `CFrontEnd::Update`'s event loop, as recorded, acts on F11, the left-button release over the map and Shift + right button; a grep of its listing for an Escape compare found none. The button declares no shortcut in the file.
+- **`OnBack`** (`0x60D1B0`): hides the window and every box; then the inlined change of panel to **view 0, the main menu** - `simple` = 0, this view's Hide, view 0's Prepare and Show, the store window hidden.
+- **The music does not change** (`confirmed` for these functions: none of the five touches the music object). The title theme carries on under `CFrontEnd::Update`'s rule.
+- No tooltip: slot 6 is `EmptyTooltip`.
+
+### 5. What looks wrong and is what the bytes do
+
+1. **The lines are never emptied.** Prepare appends to the vector and resets only `next_line`; Hide and `OnBack` do not clear it; only the destructor does. So the second visit holds the file twice and plays the credits twice in a row, the third three times. `confirmed` statically, not watched.
+2. **Each visit leaks its widgets.** `OnBack` hides the 35 boxes and the window without releasing them, and the next Prepare overwrites the pointers with new ones. The old ones stay in the gui, hidden, until the gui itself goes.
+3. **A missing or empty `credits.txt` strands the player.** Prepare returns before making `CreditsWindow`, Update does nothing with no lines, and nothing else leaves the view. The main menu is already hidden, so there is no button to press. `inferred` as to what is on screen; the control flow is `confirmed`.
+4. **A file with fewer than 35 lines is read past the end.** The initial fill tests neither the bold flag's nor the text's index against the line count.
+5. **A file not ending in a line feed loses its last character**: the last byte ends the final line and is excluded like a line feed would be.
+6. **The carriage return stays in each line.** The split is on `0x0A` alone, so with the shipped CR LF files every line's text ends in `0x0D`, and a "blank" line is one `0x0D`. How the text object draws that byte was not read.
+7. **Hide hides nothing.** The hiding is `OnBack`'s own; slot 3 only detaches the button glue.
+8. The y handed to the box is truncated toward nought, so the step is uneven by a pixel as a box crosses y = 0.
+9. `CCreditsScreen +0x8` (graphics) and the string at `+0x54` are stored and never used.
+
+### What is not established
+
+- How a parentless `instantTextBoxType` with `orientation = "CENTER"` turns its position into screen pixels, and where a `format = centre`, `maxwidth = 500` box puts its text around x = 0. This is the gui's general rule, not read here.
+- What the window's primary slot 11 (`0xAC11D0`) does each frame: it calls two slots on the window's +0x484 object with graphics + 0x6B9E0. A redraw or re-sort is a guess.
+- What the window's slot 20 (`0xAC1F60`, the destructor's call) is.
+- What `CFrontEnd +0x214`, handed as the window's owner, is.
+- Whether the text object treats a byte `0xA7` later in a line as the usual colour escape (`0xB32880` was not read past its head), and how `0x0D` draws.
+- Whether `VirtualFile`'s read (`0xA6C880`) translates line ends. It was opened with the text flag 1; its body was read only as far as the PhysFS read call.
+- That Escape does nothing rests on `CFrontEnd::Update`'s record and a grep of its listing, not on a full re-read of its event loop.
+- The duplicated second showing, the stranded screen and the over-read were not watched in a running game.

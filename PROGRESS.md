@@ -25,12 +25,12 @@ how many objects a census found (taken 2026-09-20).
 
 | | classes |
 | --- | --- |
-| `read` | 188 |
+| `read` | 190 |
 | `placed` | 137 |
 | `keys` | 74 |
 | `part` | 188 |
 | `named` | 5 |
-| `RTTI` | 549 |
+| `RTTI` | 547 |
 | **all** | **1141** |
 
 ## What to read next
@@ -350,7 +350,7 @@ Definitions out of `common/` and the rest of the mod. Their `LoadKey` is the gra
 | `CDirectorySettings` | `CPersistent` | 0x3C8 | 5 |  | 2 |  | 1 | read | **read**: the path table; `replace` and `extend` are how a mod says whether its folder replaces the base game's |
 | `CDivisionTemplate` | `CPersistent` |  |  |  | 2 |  | 1,955 | RTTI |  |
 | `CEU3Application` | `CApplication` |  | 5 |  | 8 |  | 2 | read | plumbing: the settings file |
-| `CEU3BitmapFont` | `CBitmapFont` |  | 8 | 1/6 | 13 |  | 126 | read |  |
+| `CEU3BitmapFont` | `CBitmapFont` |  | 8 | 1/6 | 15 |  | 126 | read |  |
 | `CEU3DialogGuiType` | `CWindowType` |  |  | 1/1 | 1 |  | 30 | placed |  |
 | `CEU3Graphics` | `CGraphics` |  |  |  | 6 |  | 2 | keys |  |
 | `CEU3Gui` | `CGui` |  |  |  | 2 |  | 3 | RTTI |  |
@@ -490,7 +490,7 @@ Objects the game makes and never persists: managers, caches, the AI.
 | `CCountrySelectionItem` | `CStandardlistboxItem` |  |  |  | 1 |  |  | RTTI |  |
 | `CCountryView` | `CReloadableInterface` |  | 8 |  | 13 |  |  | read |  |
 | `CCountrylistItem` | `CStandardlistboxItem` | 0xC0 | 7 |  | 9 |  | 152 | read |  |
-| `CCreditsScreen` | `CFrontEndView` |  |  |  |  |  |  | RTTI |  |
+| `CCreditsScreen` | `CFrontEndView` | 0x238 | 15 |  | 7 |  |  | read |  |
 | `CCurrentModelEntry` | `CStandardlistboxItem` |  |  |  |  |  | 48 | RTTI |  |
 | `CCurrentOrdersEntry` | `CUnitViewBaseEntry` |  |  |  | 4 |  |  | RTTI |  |
 | `CCurrentResearchEntry` | `CStandardlistboxItem` |  | 4 |  | 4 |  | 1 | part |  |
@@ -1267,7 +1267,7 @@ Windows, pages, sprites and the map's own drawing.
 | `CSprite` | `C2dVisibleObject` | 0x184 | 14 |  | 8 |  |  | read |  |
 | `CSpriteType` | `C2dObjectType` |  | 26 |  | 13 |  |  | read |  |
 | `CStratWarfareWindow` | `CReloadableInterface` | 0x17C | 12 |  | 19 |  | 1 | read |  |
-| `CTextBlock` | `CPersistent` |  |  |  |  |  | 8 | RTTI |  |
+| `CTextBlock` | `CPersistent` | 0x70 | 8 |  | 2 |  | 8 | read |  |
 | `CTextBufferObserver` |  |  |  |  |  |  |  | RTTI |  |
 | `CTradeDiplomacyDialog` | `CEU3Dialog` | 0xB0 | 4 |  | 5 |  |  | part |  |
 | `CTutorialPage` | `CPersistent` |  |  |  |  |  |  | RTTI |  |

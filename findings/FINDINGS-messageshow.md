@@ -184,8 +184,215 @@ observer's slots 1 and 9).
 country's acting capital, else the second's (its constructor fills the province so). An
 `animatedmaptext` `MessageMapText` (`core.gfx`: speed 0.005, yellow 1 1 0, MaptextFont, 256 x 64,
 centred, 40 up), made only where the map has an entity for the province. Nothing tests the text, so an
-empty (`*`) `_MAP` still makes an empty one. How long it lasts is the animated text's (0xAC8AA0), not
-read.
+empty (`*`) `_MAP` still makes an empty one. How long it lasts, its font and what of the block is used at all are section 5.1, which corrects this paragraph: the font is the bitmapfont named `AnimatedMapText`, and the block's size and position do nothing.
+
+## 5.1 The animated map text (read 2026-11-21)
+
+*Read by the agent `maptext`, statically, by disassembly, for OpenHOI3's message text on the map. Addresses here are **VAs**
+(image base 0x400000); the record holds them as rvas. The tables are in
+`fragments/merged/animated-map-text.json`. "Hardcoded" means compiled into the executable; "mod-able"
+names the file and key.*
+
+**Synopsis.** A message's map text is an object of a class with no RTTI (ours: `AnimatedMapText`,
+0x1D4 bytes, a `C3dVisibleObject`, table 0x1602250), made from the `.gfx` object type
+`MessageMapText`. It rises, fades over the last quarter of its rise while doubling in size, and is
+destroyed when its height passes its maximum - **after 1 / `speed` units of a time that grows by
+game speed + 1 each rendered frame**. **Corrected**: its font is not the block's `font`
+(`MaptextFont`, which no uncommented `bitmapfont` declares) but the bitmapfont named
+`AnimatedMapText`; the block's `size` and `position` are read from the file and used by nothing, so
+"256 x 64, centred, 40 up" in section 5 describes the file and not what is drawn; and
+`CEU3BitmapFont::DrawTextWithAlpha` is the font's draw in the 3D world, which measures line breaks and
+then draws everything in one row.
+
+### 1. The declaration
+
+`animatedmaptext = { }` (token 309) makes a 0x114-byte object type (`AnimatedMapTextType_Construct`,
+0xB166D0; table 0x1605C70; source file `animatedmaptexttype.cpp`). Its `LoadKey` (0xB16870) takes
+four keys of its own and hands the rest to `CObjectType::LoadKey` (`name`, `loadType`, `norefcount`).
+All `confirmed`.
+
+| key | field | default | what it does |
+| --- | --- | --- | --- |
+| `speed` | float +0x90 | **0.01** | the share of the rise one unit of time makes: the text lasts 1 / speed units of time. 0 never ends |
+| `position = { x y z }` | 3 floats +0x104 | 0 0 0 | a **fixed** text's offset from its anchor. Not used by a message's |
+| `scale` | float +0x110 | 1.0 | a **fixed** text's scale. Not used by a message's |
+| `textblock = { }` | `CTextBlock` +0x94 | below | the text, its colour and its format |
+
+`speed` and `scale` are scanned with `%f`; a `textblock` the reader fails on logs
+`Error reading textblock in file <file>`.
+
+`CTextBlock` is an RTTI class (0x70 bytes, table 0x15C5048); its `LoadKey` (0xAB48F0) takes six keys
+and **passes over any other without a report**:
+
+| key | field | default | for an animated map text |
+| --- | --- | --- | --- |
+| `text` | string +0x40 | empty | replaced by whoever makes the text; the file's `"test!"` is never shown |
+| `color = { r g b [a] }` | `CColor` +8 | 1 1 1 1 | **the text's colour** (`CColor::Load`: a value above 1 is divided by 255) |
+| `font` | string +0x24 | empty | **read and not used** |
+| `position = { x = N y = N }` | ints +0x5C, +0x60 | 0 0 | **read and not used** |
+| `size = { x = N y = N }` | ints +0x64, +0x68 | 0 0 | **read and not used** |
+| `format` | int +0x6C | 0 | `left` 0, `right` 1, `centre` 2; any other word leaves it. Used only by a fixed text |
+
+Reading `position` also does `size += old position - new position` - a rectangle being moved. With
+`position` before `size`, as `core.gfx` has them, `size` then overwrites the result.
+
+So of `MessageMapText`'s block - `speed = 0.005`, `color = { 1 1 0 }`, `font = "MaptextFont"`,
+`position = { x=0 y=40 }`, `size = { x=256 y=64 }`, `format = centre` - **only `speed` and `color` do
+anything** for a message. Both are mod-able (`interface/core.gfx`). Everything else below is hardcoded.
+
+### 2. Where it is made
+
+`ShowMessageMapText` (0x699840): the map graphics owner (the in-game screen's slot 15) holds a
+province graphics entry per province at `owner +0x1DF0 [province id]`; **nothing is made where that
+is null**. Entries are built once with the map graphics (0x856BA5..0x856DBC, the loop over the
+province templates from 1): **one for every sea province, and one for every land province whose
+template has a bounding box** (`CProvinceTemplate +0x88`, its width, not 0). So the gate is "the
+province is on the map", not what is on screen or which tiles are loaded - in practice always true
+(`confirmed` for the builder; that nothing nulls an entry later was not looked for).
+
+The type `MessageMapText` is looked up by name (**no null test: a `core.gfx` without it crashes
+here**), its block copied, the copy's text replaced with the message's, and
+`ProvinceGraphics_AddAnimatedText` (0x63EE10) does:
+
+- `new 0x1D4`, `AnimatedMapText_Construct(object, graphics, owner +0x1948, block, type,
+  height 0.0, max height 2.0, fixed 0)` - **2.0 hardcoded** (the float at 0x1718064);
+- added to the owner's object layer at +0x1948;
+- `ProvinceGraphics_PlacePicture(entry, owner, object, raise 1)`: hung on **the province's anchor**
+  (entry +0x10, the province's own `CProvinceObject` or `CProvinceWaterObject`), **1.0 above it**,
+  its world matrix computed once, there;
+- shown, and appended to **the entry's active list** (+0x14).
+
+The anchor's own place was not re-read: other records have a picture hung on it with no translation
+standing on the template's label point, the bounding box's middle (`CProvinceTemplate +0x5C/+0x60`) -
+not the `text_position` of positions.txt and not a unit position (`inferred`, from
+`FINDINGS-resourceicons.md` section 3; the water object's constructor is handed template +0x5C at
+0x856BEF, which agrees).
+
+The constructor (0xAC8AA0) keeps a copy of the block (+0x148), the type's `speed` (+0x1C0), the
+maximum (+0x1C4), `time = height / (max x speed)` (+0x1B8; 0 here), and **the font: the bitmapfont
+named `AnimatedMapText`** (the literal at 0x160223C, looked up in the graphics' table +0x88, then
++0x94). In Their Finest Hour's `core.gfx` that is `fontname = "tahoma_20_bold"`,
+`color = 0xff7799ff` - the fontname mod-able, the name it is found by hardcoded.
+
+### 3. Its life
+
+`ProvinceGraphics_Update` (0x63EF30) runs for every province graphics entry **every rendered frame**,
+before the frame is drawn, and its head (0x63EF65..0x63F0F4) is the texts':
+
+    step   = (float)game_speed + 1.0          game_speed = CCurrentGameState +0xBEC, 0..4
+    time   += step                            AnimatedMapText::Advance, slot 47, 0xAC8DF0
+    height = speed x max x time
+    height > max  ->  height = max, done = 1
+
+A text whose `done` is set is unlinked and destroyed (`CGraphics::DestroyVisibleObject`) in that
+same pass, so it is not drawn on the frame it finishes.
+
+- **The clock is frames, not time**: nothing of the frame's length is in the step. The step is 1 to 5
+  by the speed setting **whether or not the game is paused** - pause is not a speed.
+- **It lasts until time > 1 / speed**, whatever the maximum is. With `speed = 0.005` in single
+  precision: done on the **201st, 101st, 67th, 51st, 41st** update at game speed 0 to 4 - drawn 200,
+  100, 66, 50 and 40 frames. At 60 frames a second, 3.3 s down to 0.7 s.
+- Hardcoded: the + 1.0, the use of game speed, the maximum 2.0. Mod-able: `speed`.
+- A text is advanced and expires whether or not it is drawn (section 5).
+
+**The pending queue is dead.** The same pass first looks at a second list on the entry (+0x24), only
+for a province whose template is `simulated` (+0x13D): its first text is shown and advanced, and moves
+to the active list once its height reaches **1.0** - a queue that would let texts on one province
+follow each other half a rise apart. **Nothing appends to it**: the constructor has two callers and
+neither does. So **several texts on one province do not stack or queue: each is its own object on
+the same anchor and they overlap**, apart only by their age.
+
+### 4. How it is drawn
+
+`AnimatedMapText::Draw` (slot 10, 0xAC8E70), with H the maximum and h the height. All numbers
+hardcoded.
+
+- **Colour**: the font's colour is replaced for the draw by the block's `color`
+  (`CEU3BitmapFont::PushColor`, slot 15) and put back after (`PopColor`, slot 17). So yellow 1 1 0;
+  the font's own `0xff7799ff` never shows.
+- **Fade**: alpha 1.0 until h > 0.75 H, then **alpha = (H - h) / (0.25 H)** - linear to 0 over the
+  last quarter of the rise (time 150 to 200 at `speed = 0.005`).
+- **Rise**: the text's origin is **(0, 3.0 h, 0)** from its anchor point - straight up in the world,
+  0 to **6.0 world units** for H = 2.0, linear in frames (0.03 x step a frame).
+- **Size**: scale = **H - 0.5 H alpha** - 1.0 until the fade, then growing to 2.0 as it fades out.
+  A font pixel is **0.05 x scale world units**. So its size is in the world, not on the screen:
+  **it grows and shrinks with the zoom.**
+- **It faces the camera**: the glyphs lie on the plane of the camera's right and up vectors (columns
+  0 and 1 of the view matrix, normalised).
+- **Depth**: ZENABLE and ZWRITEENABLE are turned off for the draw - it is never behind terrain.
+- **Format**: centre, forced; the block's `format` is read only for a fixed text.
+- Then `font->DrawTextWithAlpha(text, 2, 320, &origin, &up, &right, scale, alpha, 0, 15)`.
+
+`CEU3BitmapFont::DrawTextWithAlpha` (slot 7, 0xAFE5B0) is the layout:
+
+- A text of 100 characters or more is cut to 99. An empty text draws nothing.
+- **Measuring**: a line's width is its glyphs' xadvance plus kerning; `§` and the character after it
+  add nothing. At each space, if the line with this word and its space is strictly wider than
+  **320** font pixels, a newline is put before the word. `\n` and `\r` end a line. The last word is
+  never tested. The widest line is kept.
+- **Drawing**: the pen starts at **-(widest / 2)** for centre and at 0 for anything else. Each glyph
+  is a quad from (pen + xoffset) to (pen + xoffset + width) along `right` and from (15 - yoffset)
+  down to (15 - yoffset - height) along `up`, times 0.05 x scale, from the origin. The **15** is
+  where a line's top sits above the origin, in font pixels.
+- Colour escapes apply - `§X` takes the letter's colour, `§!` goes back to the set colour - **each
+  at the call's alpha**, so an escaped colour fades with the rest. `@TAG`, `£name` and `{` are not
+  handled here: they draw as their glyphs.
+- One `DrawPrimitiveUP`, alpha blended, lighting off: **no shadow, no outline**.
+
+### 5. When it is seen
+
+The layer at owner +0x1948 is drawn by `GraphicsOwner_DrawLayers`, late - after the counters' layers
+and before only the last. `MapObjects_UpdateLayerVisibility` sets its visible byte (owner +0x1AC1) to
+**camera height strictly under 500.0** (0x85BDE3..0x85BDFF), with no layer-mask or map-mode test. So
+it shows at every zoom below the far view and not in it; hidden, it still advances and expires.
+Hardcoded (the double at 0x160A538).
+
+### 6. Who else makes one
+
+`AnimatedMapText_Construct` has exactly two callers (`confirmed`, `findRefs --callers`):
+
+| maker | type | text | how |
+| --- | --- | --- | --- |
+| `ShowMessageMapText` | `MessageMapText` | a message's `<TYPE>_MAP` | rising, 0.0 / 2.0, not fixed |
+| `CInGameIdler::ShowSelection` (0x668E6C) | `MapObjective`, or `MapObjectiveOther` for units other than the one shown | the objective province's name (`FINDINGS-frontline.md`, section 2) | **fixed**: height 9.0, max 10.0; at the type's `position` and `scale`, the block's `format`, no fade, never advanced (it is on no province's list, and its `speed` is 0.0) |
+
+`ProvinceTaxText`, `ProvinceDirectTaxText` and `CombatLoss` are declared in `core.gfx` and **named by
+nothing in the executable**: the strings are not in the image, where the same search finds
+`MessageMapText`, `MapObjective` and `MapObjectiveOther`. They are left over from the engine's
+earlier games. So besides messages, nothing puts a rising text on the map.
+
+### 7. What looks wrong and is what the bytes do
+
+1. **The block's `font`, `size` and `position` do nothing**; the font is found by the hardcoded name
+   `AnimatedMapText`.
+2. **A long text is measured as several lines and drawn as one.** The glyph loop has no case for a
+   newline, so a text the measuring broke at 320 pixels is drawn in a single row starting half its
+   widest *line* left of the anchor - off-centre, running to the right.
+3. **`right` is `left`**: only format 2 moves the pen's start.
+4. **The life is counted in frames**, faster at a higher game speed and at a higher frame rate, and
+   it runs while paused.
+5. **The text grows as it fades**, to twice its size.
+6. A type with `speed = 0` makes the constructor divide by nought for its time; nothing reads the
+   result for a fixed text.
+7. A text queued and promoted in one frame would be advanced twice in it (dead code).
+8. `ShowMessageMapText` does not test the type lookup's result.
+
+### What is not established
+
+- **The anchor's world position and height** - taken from other records, not read here. Likewise
+  whether a world unit is one pixel of the province bitmap.
+- **The 1.0 "raise"** in `ProvinceGraphics_PlacePicture` is that record's reading.
+- Which corner of a glyph's quad takes which texture corner in `DrawTextWithAlpha`: the inputs of the
+  vertex block were read, not each of its instructions.
+- That the graphics' tables at +0x88 and +0x94 are the bitmapfonts' is `inferred`, from the object
+  drawing through `CEU3BitmapFont`'s slots and `core.gfx` declaring a bitmapfont of exactly that name.
+- The object's slot 18 called with 2 on creation (+0xEC = 2): not read.
+- Whether `CGraphics::DestroyVisibleObject` frees the object's memory: that record is `likely` and
+  was not re-read past its head.
+- `DrawTextWithAlpha`'s other callers (a virtual call) were not looked for.
+- A second `.gfx` type owns a `textblock` (its `LoadKey` at 0xB31DC0, a `CTextBlock` made at
+  0xB320C5): not read. Nor were the province objects' constructors at 0x877E20 and 0x877920.
+- Nothing here was watched in the running game; the frame counts are arithmetic on the bytes.
 
 ## 6. How the variables are filled
 

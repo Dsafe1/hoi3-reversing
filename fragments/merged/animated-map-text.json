@@ -1,0 +1,244 @@
+{
+ "agent": "animated-map-text (2026-11-21)",
+ "question": "A message's text on the map (onmap): the animatedmaptext object - its declaration's keys, its life, its layout, who else makes one, and the gate in ShowMessageMapText.",
+ "source": "reversing/findings/FINDINGS-messageshow.md",
+ "addresses": [
+  {
+   "rva": "0x299840",
+   "kind": "function",
+   "name": "ShowMessageMapText",
+   "signature": "void __stdcall ShowMessageMapText(void* province, Hoi3CString* text)",
+   "no_signature": null,
+   "revises": "The comment: how long the text lasts is now read (it said 'not read'), and three things it implied are corrected - the font is not the block's MaptextFont, the block's 256x64 size and its position 0,40 are read by nothing, and the gate is described.",
+   "comment": "**A message's text on the map.** The map graphics owner is the in-game screen's slot 15 result; its province graphics entry is owner +0x1DF0 [province +0xD0], and nothing is made where that is null - **an entry exists for every sea province and for every land province whose template has a bounding box (CProvinceTemplate +0x88 not 0)**, made once when the map graphics are built (VA 0x856BA5..0x856DBC), so not by what is on screen. Then the object type `MessageMapText` is looked up by name (StringHashFind in the graphics' +0x6BCF0; **no null test - a core.gfx without it crashes here**), its CTextBlock (type +0x94) is copied (CTextBlock_CopyConstruct), the copy's text (+0x40) is replaced by the message's text, and ProvinceGraphics_AddAnimatedText(owner, entry, type, &block) makes the AnimatedMapText and puts it on the entry's active list. No test of the text: an empty one is made too (and draws nothing - CEU3BitmapFont::DrawTextWithAlpha returns at once for an empty string). **How long it lasts**: until its height passes 2.0, the height being speed x 2.0 x time and the time growing by game_speed + 1 **each rendered frame** (ProvinceGraphics_Update_AnimatedTexts) - with `speed = 0.005`, 201 frames at the slowest speed and 41 at the fastest, paused or not. The block's `font`, `size` and `position` are read from the file and used by nothing; the font is the bitmapfont named `AnimatedMapText`. See reversing/findings/FINDINGS-messageshow.md, section 5.1.",
+   "confidence": "confirmed",
+   "evidence": "Disassembled whole from VA 0x699840: the +0x1DF0 gate at 0x6998EF..0x6998FD, the name push at 0x699905, StringHashFind at 0x699939 with its result used unchecked at 0x699962 (lea edi,[ebx+0x94]), the copy at 0x699974, the text assign into [ebp-0x60] (= copy +0x40) at 0x69998B, the call to VA 0x63EE10 at 0x6999A7. The entry builder's skip for a land template with +0x88 == 0 is at VA 0x856CA3. Wrong if a second writer of owner +0x1DF0 entries exists that nulls them later; none was looked for."
+  },
+  {
+   "rva": "0x23EE10",
+   "kind": "function",
+   "name": "ProvinceGraphics_AddAnimatedText",
+   "signature": "void* __stdcall ProvinceGraphics_AddAnimatedText(void* owner@ECX, void* provinceGraphics@stack:4, void* type@stack:8, CTextBlock* block@stack:12) @EAX",
+   "no_signature": null,
+   "comment": "**Makes an animated map text on a province and starts it.** `new 0x1D4` and AnimatedMapText_Construct(object, owner's graphics [owner +0], owner +0x1948, block, type, height 0.0, max height **2.0** (the float at VA 0x1718064), fixed 0); the object's slot 18 with 2 (+0xEC = 2, not read further), Hide (slot 14); ObjectLayer_Add on the owner's layer +0x1948; where owner +0x1DF0 [the entry's template (+8) -> +0x7C] is set, ProvinceGraphics_PlacePicture(entry, owner, object, raise 1) - so it hangs on the province's anchor (entry +0x10), 1.0 above it; Show (slot 13); and the object is appended to **the entry's active list at +0x14** (head +0x14, tail +0x18, count +0x1C, iterating byte +0x20; a 0x10-byte node {object, prev, next, erased}). Returns the object. `ret 0xC`. One caller, ShowMessageMapText. Both numbers are compiled in. The name is ours. See reversing/findings/FINDINGS-messageshow.md, section 5.1.",
+   "confidence": "confirmed",
+   "evidence": "Disassembled whole, VA 0x63EE10 to the `ret 0xc` at 0x63EF1F, eleven int3 after it. findRefs --callers gives exactly one direct call, VA 0x6999A7. The two floats pushed are xorps (0.0) and [0x1718064], read as 2.0. Wrong if the node layout differs from the CList the update walks - it is the same +0/+4/+8/+0xC CList_RemoveNode uses."
+  },
+  {
+   "rva": "0x23EF65",
+   "kind": "instruction",
+   "name": "ProvinceGraphics_Update_AnimatedTexts",
+   "signature": null,
+   "no_signature": null,
+   "comment": "**The head of ProvinceGraphics_Update: a province's animated map texts, every frame** (VA 0x63EF65..0x63F0F4, before the units and the 15-frame pictures, and not behind the 15-frame counter). step = (float)((double)(float)game_speed + 1.0), game_speed being CCurrentGameState +0xBEC (0..4) - **1 to 5 a frame, by the speed setting, whether or not the game is paused, and nothing of the frame's length in it**. (1) Only where the template's simulated byte (+0x13D) is set and the pending list (+0x24, count +0x2C) is not empty: its first text is shown (slot 13) and advanced by step (slot 47), and where its height (+0x1BC) has reached 1.0 it is taken off the pending list (CList_RemoveNode) and appended to the active list (+0x14) - a queue that lets the next text start only once the one before has risen 1.0. **Nothing appends to the pending list**: the constructor has two callers and neither does. (2) Wherever the active list (+0x14, count +0x1C) is not empty: every text advanced by step (slot 47); one whose done byte (+0x1C8) is then set is unlinked (or only marked, where the list's iterating byte +0x20 is set) and handed to CGraphics::DestroyVisibleObject with the layer owner +0x1948. A text queued and promoted in one frame is advanced twice in it. The update runs for every province graphics entry each frame before the frame is drawn, so a text is advanced and then drawn, and is gone before the draw of the frame it finishes on. See reversing/findings/FINDINGS-messageshow.md, section 5.1.",
+   "confidence": "confirmed",
+   "evidence": "VA 0x63EF4B..0x63F0F4 disassembled: the +0x13D and +0x2C tests at 0x63EF65/0x63EF6D, cvtdq2ps of [g_CCurrentGameState+0xBEC] plus the double 1.0 at 0x160A248 (twice: 0x63EF91 and 0x63F031), the comiss against 1.0 (0x171DBAC) at 0x63EFC3, the +0x1C8 test at 0x63F07D, the call to VA 0xA6FBC0 at 0x63F0EA. That nothing feeds the pending list rests on findRefs --callers 0xAC8AA0 = 2 (0x63EE77, 0x668E6C), both read, and a byte search for the append shape `mov r,[r+0x28]; push 0x10; call` (3 hits image-wide, none in the province graphics code; the control with +0x18 finds 0x63EED0 and 0x63EFE7). Wrong if some other class's object is put on +0x24 by a differently shaped append."
+  },
+  {
+   "rva": "0x6C8AA0",
+   "kind": "function",
+   "name": "AnimatedMapText_Construct",
+   "signature": "void* __stdcall AnimatedMapText_Construct(void* object, CGraphics* graphics, void* layer, CTextBlock* block, void* type, float height, float maxHeight, bool fixed)",
+   "no_signature": null,
+   "comment": "**The animated map text's constructor** (0x1D4 bytes, a C3dVisibleObject, vftable VA 0x1602250, no RTTI - the class name is ours). C3dVisibleObject::C3dVisibleObject(object, type); a second table at +0x138 (VA 0x16023C8) registered in the graphics' vector +0x6BC90; +0x13C the graphics, +0x140 the layer, +0x148 a copy of the block; +0x1CC the type; +0x1C4 = maxHeight; +0x1C8 (done) = 0; +0x1D0 = fixed; +0x1BC = height; **+0x1C0 = the type's speed (+0x90)**; **+0x1B8 (time) = height / (maxHeight x speed)** - 0 for a message's, and a division by nought for a type of speed 0; the font +0x144 = **the bitmapfont named `AnimatedMapText`** (the literal at VA 0x160223C), looked up in the graphics' table +0x88 and then +0x94 (StringHashFind_AtC) - **the block's `font` is not used**. Where the block's text is not empty the block is assigned to itself (VA 0xAC9240 with both registers the same - nothing). Returns the object, `ret 0x20`. Two callers: ProvinceGraphics_AddAnimatedText (0.0, 2.0, 0) and CInGameIdler::ShowSelection's objective markers at VA 0x668E6C (9.0, 10.0, 1). The name is ours. See reversing/findings/FINDINGS-messageshow.md, section 5.1.",
+   "confidence": "confirmed",
+   "evidence": "Disassembled whole, VA 0xAC8AA0 to `ret 0x20` at 0xAC8C8C. findRefs --callers: exactly two. The font name is the push at 0xAC8C0F; the fallback table at 0xAC8C57. Wrong if the graphics' +0x88/+0x94 tables are not the fonts' - inferred from the object drawing through CEU3BitmapFont's slots 15, 7 and 17 on the result, and from core.gfx declaring a bitmapfont of exactly that name."
+  },
+  {
+   "rva": "0x6C8D70",
+   "kind": "function",
+   "name": "AnimatedMapText::SetTime",
+   "signature": "void __thiscall AnimatedMapText::SetTime(void* this, float time)",
+   "no_signature": null,
+   "comment": "Slot 21 of the animated map text: time (+0x1B8) = the argument; height (+0x1BC) = (float)(speed (+0x1C0) x max height (+0x1C4) x time), in doubles; where that is strictly above max height, height = max height and done (+0x1C8) = 1. `ret 4`. No caller found (virtual). The class has no RTTI; the name is ours. See reversing/findings/FINDINGS-messageshow.md, section 5.1.",
+   "confidence": "confirmed",
+   "evidence": "Disassembled whole, VA 0xAC8D70..0xAC8DD2; the table at VA 0x1602250 holds it at +0x54. Wrong only in the name."
+  },
+  {
+   "rva": "0x6C8DE0",
+   "kind": "function",
+   "name": "AnimatedMapText::GetTime",
+   "signature": "float __thiscall AnimatedMapText::GetTime(void* this)",
+   "no_signature": null,
+   "comment": "Slot 22 of the animated map text: `fld [ecx+0x1B8]; ret` - its time, which MapObjectGroup_Draw fetches and hands to slot 10 as the fourth argument (unread there). The name is ours. See reversing/findings/FINDINGS-messageshow.md, section 5.1.",
+   "confidence": "confirmed",
+   "evidence": "Two instructions at VA 0xAC8DE0; the table at VA 0x1602250 holds it at +0x58. Not in any RTTI table (vtable.py --holding on its neighbour 0xAC8C90 answers none)."
+  },
+  {
+   "rva": "0x6C8DF0",
+   "kind": "function",
+   "name": "AnimatedMapText::Advance",
+   "signature": "void __thiscall AnimatedMapText::Advance(void* this, float step)",
+   "no_signature": null,
+   "comment": "**Slot 47 of the animated map text: one step of its rise.** time (+0x1B8) += step; height (+0x1BC) = (float)(speed (+0x1C0) x max height (+0x1C4) x time); where the height is then strictly above max height it is set to max height and **done (+0x1C8) = 1**. So the height rises linearly to the maximum over **time = 1 / speed** whatever the maximum is, and a type of speed 0 never finishes. `ret 4`. Called only by ProvinceGraphics_Update_AnimatedTexts, with game_speed + 1. The name is ours. See reversing/findings/FINDINGS-messageshow.md, section 5.1.",
+   "confidence": "confirmed",
+   "evidence": "Disassembled whole, VA 0xAC8DF0..0xAC8E65; the table at VA 0x1602250 holds it at +0xBC, the slot ProvinceGraphics_Update calls at 0x63EFB9 and 0x63F07B. Worked in single precision for speed 0.005f and max 2.0: done on the 201st, 101st, 67th, 51st and 41st step at game_speed 0..4."
+  },
+  {
+   "rva": "0x6C8E70",
+   "kind": "function",
+   "name": "AnimatedMapText::Draw",
+   "signature": "void __thiscall AnimatedMapText::Draw(void* this, CGraphics* graphics, void* device, float* world, float time, int unread1, int unread2)",
+   "no_signature": null,
+   "comment": "**Slot 10 of the animated map text: draws it** - reached through MapObjectGroup_Draw's no-mesh path (its type's slot 19 answers 0), which has set WORLD = the object's +0x94. Font slot 15 (CEU3BitmapFont::PushColor) with the block's colour (+0x150). With H = max height (+0x1C4) and h = height (+0x1BC): **alpha = 1.0, and where h > H - 0.25 H, alpha = (H - h) / (0.25 H)** (x (1.0 - 0.0) + 0.0) - a linear fade over the last quarter of the rise. Not fixed (+0x1D0 clear, a message's): **offset = (0, 3.0 h, 0)**, **scale = H - 0.5 H alpha** (1.0 until the fade, growing to 2.0 for H = 2.0), format 2 (centre) whatever the block says. Fixed: offset = the type's position (+0x104), alpha 1.0, scale = the type's scale (+0x110), format the block's (+0x1B4). **It faces the camera**: right = normalize(view matrix column 0), up = normalize(column 1), the view matrix from the graphics' current view (+0x6BC88, its camera +0x1C, slot 91); a third vector, the camera's +0x104 less its +0xF8 normalised, is computed and not used. ZWRITEENABLE and ZENABLE are read, set 0 for the draw and put back - **it is never hidden behind the map or a counter drawn before it**. Then font slot 7, CEU3BitmapFont::DrawTextWithAlpha(text +0x188, format, **320**, &offset, &up, &right, scale, alpha, 0, **15**), and slot 17 (PopColor). The block's size and position are not read. `ret 0x18`; the time argument and the last two are not read. Every number is compiled in but the type's. The name is ours. See reversing/findings/FINDINGS-messageshow.md, section 5.1.",
+   "confidence": "confirmed",
+   "evidence": "Disassembled whole, VA 0xAC8E70 to `ret 0x18` at 0xAC9235. Constants read: doubles 0.25 (0x160A258), 1.0 (0x160A248), 0.0 (0x160A270), 3.0 (0x160A4E8), 0.5 (0x160A308); the pushes 0x140 and 0xF at 0xAC91DD and 0xAC91B6. The two D3DXVec3Normalize inputs are elements 1,5,9 and 0,4,8 of the 16 floats slot 91 returns. Device slots +0xE8/+0xE4 with 14 and 7 are GetRenderState/SetRenderState of ZWRITEENABLE and ZENABLE. Wrong if slot 91 returns something other than the view matrix - inferred from MapObjectGroup_Draw setting VIEW from the same view object."
+  },
+  {
+   "rva": "0x1202250",
+   "kind": "global",
+   "name": "AnimatedMapText_vftable",
+   "signature": null,
+   "no_signature": null,
+   "comment": "**The animated map text's table** - 94 slots as C3dVisibleObject's (VA 0x15B4B54), no RTTI, the name ours. Five slots are its own: 9 the deleting destructor (VA 0xAC8C90), 10 AnimatedMapText::Draw, 21 SetTime, 22 GetTime, 47 Advance; the rest are C3dVisibleObject's. A second table for the interface at +0x138 follows at VA 0x16023C8. See reversing/findings/FINDINGS-messageshow.md, section 5.1.",
+   "confidence": "confirmed",
+   "evidence": "The 94 dwords at VA 0x1602250 compared with those at 0x15B4B54: they differ at slots 9, 10, 21, 22 and 47 only. Written by AnimatedMapText_Construct at 0xAC8AF2 and its destructor at 0xAC8CE5, and by nothing else looked for."
+  },
+  {
+   "rva": "0x7166D0",
+   "kind": "function",
+   "name": "AnimatedMapTextType_Construct",
+   "signature": "void* __stdcall AnimatedMapTextType_Construct(void* object, void* graphics)",
+   "no_signature": null,
+   "comment": "**Constructs the object type an `animatedmaptext` block of a .gfx file makes** (0x114 bytes; table VA 0x1605C70; the source file is animatedmaptexttype.cpp): the object type's token and empty strings, the graphics at +0x8C, **speed (+0x90) = 0.01** (the float at VA 0x160A378), a CTextBlock at +0x94 (CTextBlock::CTextBlock), **position (+0x104) = 0, 0, 0** and **scale (+0x110) = 1.0**. Returns the object, `ret 8`. One caller, ObjectType_CreateByToken (VA 0xA70823, after `new 0x114`). The name is ours. See reversing/findings/FINDINGS-messageshow.md, section 5.1.",
+   "confidence": "confirmed",
+   "evidence": "Disassembled VA 0xB166D0 to `ret 8` at 0xB16784. One direct caller (findRefs). 0x160A378 read as 0.0099999998, 0x171DBAC as 1.0. The allocation size is the `push 0x114` at VA 0xA70801."
+  },
+  {
+   "rva": "0x716870",
+   "kind": "function",
+   "name": "AnimatedMapTextType::LoadKey",
+   "signature": "void __thiscall AnimatedMapTextType::LoadKey(void* this, CParseContext* parse, SaveToken key)",
+   "no_signature": null,
+   "comment": "**The `animatedmaptext` grammar**, slot 4 of its table. Four keys of its own: **`speed`** (0x6D) -> float +0x90, the token's text through sscanf `%f` (a text that does not scan is ReportParseError); **`scale`** (0x5C) -> float +0x110, the same way; **`position`** (0x4B) -> three floats +0x104 through ParseVector3, `{ x y z }`; **`textblock`** (0x12C) -> the CTextBlock at +0x94 through its slot 3 (CPersistent::Load, so CTextBlock::LoadKey for each key), and `Error reading textblock in file <file>` to the log (animatedmaptexttype.cpp) where the reader reports an error. Any other key goes to CObjectType::LoadKey - `name`, `loadType`, `norefcount`. `ret 8`. **`position` and `scale` are used only by a text made fixed** (the objective markers); a message's uses `speed` alone. The class has no RTTI; the name is ours. See reversing/findings/FINDINGS-messageshow.md, section 5.1.",
+   "confidence": "confirmed",
+   "evidence": "Disassembled VA 0xB16870..0xB169FF with its jump table decoded (bytes at 0xB16A18 over tokens 0x4B..0x12C, five targets at 0xB16A04): 0x4B, 0x5C, 0x6D and 0x12C have arms, the other 222 go to the call of VA 0xAF9640. Token names from ghidra/saveTokens.json. The table at VA 0x1605C70 holds it at +0x10 (findValue in .rdata gives 0x1605C80 only)."
+  },
+  {
+   "rva": "0x1205C70",
+   "kind": "global",
+   "name": "AnimatedMapTextType_vftable",
+   "signature": null,
+   "no_signature": null,
+   "comment": "**The table of what an `animatedmaptext` block in a .gfx file makes** - 31 slots as the object-type family's, no RTTI, the name ours. Its own: slot 0 the destructor (VA 0xB16790) and slot 4 AnimatedMapTextType::LoadKey; **slots 18 and 19 answer 0** (ReturnZero), so the type creates no instance of its own - the text is made by AnimatedMapText_Construct - and has no mesh, which is what sends its objects down MapObjectGroup_Draw's no-mesh path to their slot 10. See reversing/findings/FINDINGS-messageshow.md, section 5.1.",
+   "confidence": "confirmed",
+   "evidence": "The 31 dwords at VA 0x1605C70 compared with MapTextType_vftable's at VA 0x1605D78: they differ at slots 0, 4, 6 and 18. Written by AnimatedMapTextType_Construct at 0xB16730."
+  },
+  {
+   "rva": "0x6B47E0",
+   "kind": "function",
+   "name": "CTextBlock::CTextBlock",
+   "signature": "void __stdcall CTextBlock::CTextBlock(CTextBlock* this@stack:4)",
+   "no_signature": null,
+   "comment": "**A text block's defaults** (0x70 bytes): the colour (+8, a CColor) **1, 1, 1, 1 with its opaque byte set**; the font name (+0x24) and the text (+0x40) empty; position (+0x5C, +0x60), size (+0x64, +0x68) and format (+0x6C) **0** - format 0 being left. Returns this, `ret 4`. Three callers: AnimatedMapTextType_Construct, VA 0xB320C5 (another .gfx type with a `textblock`, not read) and a static initialiser at VA 0xCCF455. See reversing/findings/FINDINGS-messageshow.md, section 5.1.",
+   "confidence": "confirmed",
+   "evidence": "Disassembled whole, VA 0xAB47E0 to `ret 4` at 0xAB4895; it writes CTextBlock's RTTI table 0x15C5048 at +0 and CColor's 0x15B6914 at +8. findRefs --callers: three."
+  },
+  {
+   "rva": "0x165DE0",
+   "kind": "function",
+   "name": "CTextBlock_CopyConstruct",
+   "signature": "CTextBlock* __stdcall CTextBlock_CopyConstruct(CTextBlock* destination@stack:4, CTextBlock* source@EDI) @EAX",
+   "no_signature": null,
+   "comment": "Copy-constructs a CTextBlock: the two tables, the colour's token, four floats and opaque byte, the font name and the text (string copies), position, size and format. `ret 4`. Three callers: ShowMessageMapText and CInGameIdler::ShowSelection (each copying an animatedmaptext type's block before replacing its text) and AnimatedMapText_Construct (the object's own copy at +0x148). The name is ours. See reversing/findings/FINDINGS-messageshow.md, section 5.1.",
+   "confidence": "confirmed",
+   "evidence": "Disassembled whole, VA 0x565DE0 to `ret 4` at 0x565EA2; the source is read through EDI throughout and each of the three call sites loads EDI just before (0x699962, 0x668D79, 0xAC8AD1). findRefs --callers: three."
+  },
+  {
+   "rva": "0x6B48F0",
+   "kind": "function",
+   "name": "CTextBlock::LoadKey",
+   "signature": "void __thiscall CTextBlock::LoadKey(CTextBlock* this, CParseContext* parse, SaveToken key)",
+   "no_signature": null,
+   "comment": "**The `textblock` grammar**, slot 4 of CTextBlock. Six keys; **any other is passed over without a report**. `font` (0x1D) -> the string +0x24 and `text` (0x8C) -> the string +0x40, both ParseString; `color` (0x55) -> the CColor at +8 through CColor::Load, `{ r g b }` or `{ r g b a }`; `size` (0x2E) -> two ints +0x64, +0x68 through ParseIntPairXY, `{ x = N y = N }`; **`position` (0x4B)** -> the same reader, and then **size += old position - new position** before the position (+0x5C, +0x60) is stored - so a `position` written after `size` shrinks the size by it, and one written before it (as core.gfx has them) leaves a negative size that `size` then overwrites; `format` (0x71) -> +0x6C = **0 for `left`, 1 for `right`, 2 for `centre`** (the value's token 0x72, 0x73, 0x74), any other word leaving it as it was. `ret 8`. See reversing/findings/FINDINGS-messageshow.md, section 5.1.",
+   "confidence": "confirmed",
+   "evidence": "Disassembled whole, VA 0xAB48F0..0xAB4A07, with its jump table decoded (bytes at 0xAB4A28 over tokens 0x1D..0x8C, seven targets at 0xAB4A0C): arms for 0x1D, 0x2E, 0x4B, 0x55, 0x71 and 0x8C, the other 106 to the bare exit at 0xAB4A02. RTTI gives CTextBlock's table 0x15C5048 with this at slot 4. Token names from ghidra/saveTokens.json."
+  },
+  {
+   "rva": "0x6FD880",
+   "kind": "function",
+   "name": "CEU3BitmapFont::PushColor",
+   "signature": "void __thiscall CEU3BitmapFont::PushColor(CEU3BitmapFont* this, CColor* color)",
+   "no_signature": null,
+   "comment": "Slot 15: keeps the font's colour - the packed one +0x38 into +0x3C and the CColor value +0x44..+0x58 into +0x60..+0x74 - and sets both from the argument: +0x38 = alpha, red, green, blue each x 255 and truncated, packed 0xAARRGGBB, and the CColor's value copied to +0x44. One level only. `ret 4`. AnimatedMapText::Draw calls it with its block's colour before drawing. The name is ours. See reversing/findings/FINDINGS-messageshow.md, section 5.1.",
+   "confidence": "confirmed",
+   "evidence": "Disassembled whole, VA 0xAFD880 to `ret 4` at 0xAFD97B; the 255.0 is the double at 0x160A2D0. CEU3BitmapFont's table at VA 0x15E13D4 holds it at +0x3C."
+  },
+  {
+   "rva": "0x6FDA90",
+   "kind": "function",
+   "name": "CEU3BitmapFont::PopColor",
+   "signature": "void __thiscall CEU3BitmapFont::PopColor(CEU3BitmapFont* this)",
+   "no_signature": null,
+   "comment": "Slot 17: puts back the colour CEU3BitmapFont::PushColor kept - +0x3C into +0x38 and +0x60..+0x74 into +0x44..+0x58. Bare `ret`. The name is ours. See reversing/findings/FINDINGS-messageshow.md, section 5.1.",
+   "confidence": "confirmed",
+   "evidence": "Ten instructions at VA 0xAFDA90, read whole; CEU3BitmapFont's table at VA 0x15E13D4 holds it at +0x44."
+  },
+  {
+   "rva": "0x6FE5B0",
+   "kind": "function",
+   "name": "CEU3BitmapFont::DrawTextWithAlpha",
+   "signature": "void __thiscall CEU3BitmapFont::DrawTextWithAlpha(CEU3BitmapFont* this, Hoi3CString* text, int format, int maxWidth, float* origin, float* up, float* right, float scale, float alpha, int unread, int lineTop)",
+   "no_signature": null,
+   "revises": "Gives it its signature (it had none) and adds the layout, which the record did not have: it is the font's draw in the 3D world, its lines are measured and then drawn as one, and only centre is a format. The colour and escape reading stands. The callers are now known in part: AnimatedMapText::Draw.",
+   "comment": "**Slot 7 of CEU3BitmapFont: draws a text in the 3D world at a given opacity, as quads on a plane two vectors span.** `ret 0x28`. A text of 100 characters or more is cut to its first 99; an empty text draws nothing. **Measuring** (maxWidth 0 becomes 0x140): a character at a time, each put into the word first; a7 takes the next character too and adds nothing; a glyph adds its xadvance and its kerning with the literal next byte to the line and to the word; **at a glyph of no height (the space) the line, this word and its space in, is tested: strictly wider than maxWidth puts a newline before the word and the line becomes the word**; `\\n` and `\\r` end a line; the last word is never tested. The widest line is kept. **Drawing**: texture stage 0 = the font's texture, LIGHTING off (put back after), stage 0 COLORARG2 and ALPHAARG2 = DIFFUSE during it, ALPHABLENDENABLE 1; the base colour is the font's `color` (+0x38) with its alpha byte replaced by (int)(alpha x 255), truncated; **a colour escape keeps that alpha** (looked up in +0x4A8, color_override, then g_FontColorCodes; a7 `!` gives back the font's colour, at the call's alpha). **The pen starts at -(widest / 2) where format is 2 and at 0 for any other format - right is drawn as left - and there is one line: a newline has no glyph and is passed over, so a text the measuring broke is drawn in one row, starting half its widest *line* left of the origin.** Per glyph of height 1 or more, with k = 0.05 x scale (the double at VA 0x160A510): the quad runs from (pen + xoffset) k to (pen + xoffset + width) k along `right` and from (lineTop - yoffset) k down to (lineTop - yoffset - height) k along `up`, each corner = origin + right x X + up x Y, its texture rectangle the glyph's over the texture's size (+0x4A0, +0x4A4); then the pen moves by xadvance and the kerning. Six vertices a glyph (XYZ, DIFFUSE, TEX1 - FVF 0x142, stride 0x18) into a static buffer at VA 0x1B231B8, drawn once with DrawPrimitiveUP as a triangle list - **one pass: no shadow, no outline**. The flag, counter and bar escapes are not handled: `@`, a3 and `{` draw as their glyphs. The ninth argument is not read. Called by AnimatedMapText::Draw with (text, 2 or the block's format, 320, the offset, the camera's up and right, the scale, the alpha, 0, 15); other callers were not looked for (a virtual call). The name is ours. See reversing/findings/FINDINGS-fontterrain.md, section 1, and reversing/findings/FINDINGS-messageshow.md, section 5.1.",
+   "confidence": "confirmed",
+   "evidence": "Disassembled VA 0xAFE5B0 to `ret 0x28` at 0xAFF5D7. The measuring loop is 0xAFE710..0xAFE9E6 (the wrap test `cmp esi,[ebp+0x10]; jle` at 0xAFE900, the newline string at VA 0x15B57D0); the centring at 0xAFEAFD..0xAFEB1B (`cmp [ebp+0xc],2`, widest sar 1, neg); the glyph loop 0xAFEB50..0xAFF49B, in which a search for a compare with 0x0A or 0x0D, for a read of the line height +0x494 and for any write to [ebp+0x2c] finds none - the only read of [ebp+0x2c] is at 0xAFECC4. [ebp+0x28] is read nowhere. The quad corners' middle (0xAFEDA0..0xAFF360) was read for its inputs - origin [ebp+0x14], right [ebp+0x1c] scaled by the two x figures, up [ebp+0x18] by the two y figures - not instruction by instruction: which corner gets which texture corner is inferred. 0x160A510 read as 0.05."
+  }
+ ],
+ "structs": [
+  {
+   "name": "AnimatedMapText",
+   "size": "0x1D4",
+   "comment": "A text that rises and fades over a province, or (fixed) stands by an objective marker: what an `animatedmaptext` object type's text is drawn by. A C3dVisibleObject (its fields apply from +0 to +0x138), vftable VA 0x1602250, no RTTI - the name is ours. Made by AnimatedMapText_Construct. See reversing/findings/FINDINGS-messageshow.md, section 5.1.",
+   "evidence": "`push 0x1d4` before both constructor calls (VA 0x63EE2F, 0x668DF6); the constructor calls C3dVisibleObject::C3dVisibleObject on it first and writes nothing past +0x1D0."
+  },
+  {
+   "name": "AnimatedMapTextType",
+   "size": "0x114",
+   "inherits": "CObjectType",
+   "comment": "The object type an `animatedmaptext` block of a .gfx file makes; table VA 0x1605C70, no RTTI - the name is ours (the source file is animatedmaptexttype.cpp). See reversing/findings/FINDINGS-messageshow.md, section 5.1.",
+   "evidence": "`push 0x114` at VA 0xA70801 before AnimatedMapTextType_Construct; its LoadKey falls through to CObjectType::LoadKey with the same this, so CObjectType's fields are at their own offsets."
+  },
+  {
+   "name": "CTextBlock",
+   "size": "0x70",
+   "inherits": "CPersistent",
+   "vftable_rva": "0x11C5048",
+   "comment": "A `textblock = { }` of a .gfx object type: a text with a colour, a font name, a position, a size and a format. RTTI class, 6 slots. Embedded at AnimatedMapTextType +0x94 and AnimatedMapText +0x148. See reversing/findings/FINDINGS-messageshow.md, section 5.1.",
+   "evidence": "RTTI gives the table 0x15C5048 (VA) and CPersistent at offset 0. The size: the constructor and the copy write +0 to +0x6C and nothing past it, and the type's next field after its block at +0x94 is at +0x104."
+  }
+ ],
+ "struct_fields": [
+  {"struct": "AnimatedMapText", "offset": "0x13C", "name": "graphics", "type": "CGraphics*", "comment": "The graphics it was made with; its device (+0x64) is what Draw sets render states on.", "evidence": "Constructor VA 0xAC8AFE; Draw 0xAC913F."},
+  {"struct": "AnimatedMapText", "offset": "0x140", "name": "layer", "type": "void*", "comment": "The third constructor argument - the map object layer (owner +0x1948 for a message's, owner +0x5FC for an objective's). Read by nothing found.", "evidence": "Constructor VA 0xAC8B04."},
+  {"struct": "AnimatedMapText", "offset": "0x144", "name": "font", "type": "CEU3BitmapFont*", "comment": "The bitmapfont named `AnimatedMapText`, whatever the block's `font` says.", "evidence": "Constructor VA 0xAC8C0F..0xAC8C66; Draw calls its slots 15, 7 and 17."},
+  {"struct": "AnimatedMapText", "offset": "0x148", "name": "block", "type": "CTextBlock", "comment": "Its own copy of the text block: the text drawn is block.text (+0x188), the colour block.color (+0x150), and for a fixed text the format block.format (+0x1B4). The block's font, position and size are not read.", "evidence": "Constructor VA 0xAC8AEB..0xAC8B0A; Draw reads +0x150, +0x188 and +0x1B4 and no other offset of it."},
+  {"struct": "AnimatedMapText", "offset": "0x1B8", "name": "time", "type": "float", "comment": "Advanced by game_speed + 1 each frame; height = speed x max_height x time.", "evidence": "AnimatedMapText::Advance, SetTime, GetTime."},
+  {"struct": "AnimatedMapText", "offset": "0x1BC", "name": "height", "type": "float", "comment": "How far it has risen, 0 to max_height; drawn 3.0 x this above its anchor point, and the fade is by it.", "evidence": "Advance VA 0xAC8E41; Draw 0xAC8EA5, 0xAC8F64."},
+  {"struct": "AnimatedMapText", "offset": "0x1C0", "name": "speed", "type": "float", "comment": "The type's `speed`, copied at construction.", "evidence": "Constructor VA 0xAC8B70..0xAC8B80."},
+  {"struct": "AnimatedMapText", "offset": "0x1C4", "name": "max_height", "type": "float", "comment": "2.0 for a message's text, 10.0 for an objective's; reaching past it ends the text.", "evidence": "Constructor VA 0xAC8B33; the callers' pushes at 0x63EE4A and 0x668E34."},
+  {"struct": "AnimatedMapText", "offset": "0x1C8", "name": "done", "type": "bool", "comment": "Set by Advance and SetTime once the height passes max_height; ProvinceGraphics_Update destroys the text on seeing it.", "evidence": "VA 0xAC8E5D, 0xAC8DCA; read at 0x63F07D."},
+  {"struct": "AnimatedMapText", "offset": "0x1CC", "name": "text_type", "type": "AnimatedMapTextType*", "comment": "Its object type, for a fixed text's position and scale.", "evidence": "Constructor VA 0xAC8B24; Draw 0xAC8F2F, 0xAC90EB."},
+  {"struct": "AnimatedMapText", "offset": "0x1D0", "name": "fixed", "type": "bool", "comment": "The last constructor argument: 0 a rising, fading, centred text (a message's); 1 a text at the type's position and scale with the block's format and no fade (an objective marker's).", "evidence": "Constructor VA 0xAC8B42; Draw 0xAC8F25, 0xAC90E1, 0xAC9135."},
+  {"struct": "AnimatedMapTextType", "offset": "0x8C", "name": "graphics", "type": "void*", "comment": "The graphics the type was made for.", "evidence": "AnimatedMapTextType_Construct VA 0xB16736."},
+  {"struct": "AnimatedMapTextType", "offset": "0x90", "name": "speed", "type": "float", "comment": "`speed`, default 0.01: the share of the rise one unit of time makes, so the text lasts 1 / speed units of time.", "evidence": "Constructor VA 0xB1673C; LoadKey's arm for token 0x6D at 0xB168B2."},
+  {"struct": "AnimatedMapTextType", "offset": "0x94", "name": "block", "type": "CTextBlock", "comment": "`textblock = { }`; copied by whoever makes a text of the type, who then replaces its text.", "evidence": "Constructor VA 0xB16729..0xB16744; LoadKey's arm for token 0x12C at 0xB168F3."},
+  {"struct": "AnimatedMapTextType", "offset": "0x104", "name": "position", "type": "float[3]", "comment": "`position = { x y z }`, default 0 0 0: a fixed text's offset from its anchor. Not used by a message's text.", "evidence": "LoadKey's arm for token 0x4B at 0xB169A3 (ParseVector3); AnimatedMapText::Draw 0xAC8F35..0xAC8F51."},
+  {"struct": "AnimatedMapTextType", "offset": "0x110", "name": "scale", "type": "float", "comment": "`scale`, default 1.0: a fixed text's scale. Not used by a message's text.", "evidence": "LoadKey's arm for token 0x5C at 0xB169C7; AnimatedMapText::Draw 0xAC90F1."},
+  {"struct": "CTextBlock", "offset": "0x8", "name": "color", "type": "CColor", "comment": "`color`, default 1 1 1 1.", "evidence": "CTextBlock::CTextBlock writes CColor's table at +8 and four 1.0f at +0x10..+0x1C; LoadKey's arm for token 0x55 calls the object at +8's slot 3."},
+  {"struct": "CTextBlock", "offset": "0x24", "name": "font", "type": "Hoi3CString", "comment": "`font`, default empty. Read from the file; the animated map text does not use it.", "evidence": "LoadKey's arm for token 0x1D at VA 0xAB4947."},
+  {"struct": "CTextBlock", "offset": "0x40", "name": "text", "type": "Hoi3CString", "comment": "`text`, default empty; replaced by the maker of an animated map text.", "evidence": "LoadKey's arm for token 0x8C at VA 0xAB491A; ShowMessageMapText assigns it at 0x69998B."},
+  {"struct": "CTextBlock", "offset": "0x5C", "name": "position_x", "type": "int", "comment": "`position = { x = N y = N }`, default 0. Reading it also adds (old - new) to the size.", "evidence": "LoadKey VA 0xAB495D..0xAB498E."},
+  {"struct": "CTextBlock", "offset": "0x60", "name": "position_y", "type": "int", "comment": "See position_x.", "evidence": "LoadKey VA 0xAB4982..0xAB498E."},
+  {"struct": "CTextBlock", "offset": "0x64", "name": "size_x", "type": "int", "comment": "`size = { x = N y = N }`, default 0.", "evidence": "LoadKey VA 0xAB4999..0xAB49BA."},
+  {"struct": "CTextBlock", "offset": "0x68", "name": "size_y", "type": "int", "comment": "See size_x.", "evidence": "LoadKey VA 0xAB49BA."},
+  {"struct": "CTextBlock", "offset": "0x6C", "name": "format", "type": "int", "comment": "`format`: 0 left (the default), 1 right, 2 centre.", "evidence": "LoadKey VA 0xAB49C5..0xAB49FB."}
+ ],
+ "vftable_slots": {
+  "CTextBlock": {"4": "LoadKey"},
+  "CEU3BitmapFont": {"15": "PushColor", "17": "PopColor"}
+ },
+ "frontier": ["0x731DC0", "0x7320C5", "0x477E20", "0x477920"],
+ "slots_noted": "AnimatedMapText and AnimatedMapTextType have no RTTI, so their slots (10, 21, 22, 47; 4) are given in the two *_vftable records' comments and not under vftable_slots, which is keyed by RTTI classes."
+}
