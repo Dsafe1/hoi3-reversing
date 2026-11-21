@@ -299,6 +299,15 @@ first `strategic_bomb` orders at 06:00 - the American 8th and 15th Air Force, at
 day three stand, given on the 24th. So the arm is reached in play at stance 2, which settles what this file's headline
 left to the stance distribution.
 
+**Static anti-air is asked by none of it** (2026-11-21, a negative with its control). A province's anti-air is its
+modifier 75, read as `[[province +0x114] +0x258]` - modifier entries are 8 bytes, as radar's `+0x180` (id 0x30) in
+`Province_SetController` shows. A linear sweep of `0x880000`-`0x900000`, the AI's code, for any operand `+ 0x258]` finds
+three, none of them that read: `0x8AF7FC` writes a byte, and `0x8C3604` and `0x8D5E9A` read `[agent +0x64] +0x258`, a
+field of the agent's unit. The same sweep over `StaticAntiAirTerm` (rva `0x162370`) finds its read at `0x562436`. So the
+war-industry hand-out (`FINDINGS-moving.md`, D.1a), the strategic arm and the air base lists weigh no province's
+anti-air: what anti-air does to the AI's raids it does through the battle - the bombers' organisation, and the triage that
+rests a worn group. Not swept: the anti-air *building* read by its index through `+0x310`, and helpers outside the range.
+
 ### `naval_strike` / `port_strike`, `0x8CFFFB`-`0x8D03E8` (stance 2 only)
 
 The survey walks `agent->enemy_units_sighted (+0x25C)`, resolves each id pair through `0xA9D390`
