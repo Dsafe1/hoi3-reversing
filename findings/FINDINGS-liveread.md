@@ -1712,3 +1712,49 @@ frames logged, the game paused as a new game starts.
 **Not done**: a second run, to give the spread a figure; the frames after the pause is lifted, where the AI's first
 orders would show; and the day's ledger for Japan on the two entry days, which is what would say where the 115 go.
 `OpenHOI3.SaveCheck supplypass` has Japan's two networks - Hamhung's and Tokyo's - among those that differ.
+
+## 154. The entry's two days and the filling, point by point and pass by pass: the original parts from itself (measured, 2026-11-21)
+
+Following section 153: where in a new game's entry Japan's supplies come to differ from OpenHOI3's. Four more runs of
+the running game, each a relaunch and `hoiNewGame(1861)`, and OpenHOI3's `firstdays` given the same looks
+(`points=`, `OPENHOI3_POINTS_DUMP`, `OPENHOI3_PASS_PROVINCES`).
+
+**The probes**, both after `hoi.lua`:
+- `probes/hoientrydays.lua` - four breakpoints: before and after the entry's first day (`CInGameIdler::Enter`'s call of
+  `RunDailyPass`, rva `0x25CB2E`, and the instruction after it) and before and after its second
+  (`RunSupplyAndConvoyIterations`' call at `0x279157`, which stands after the filling). Each writes, for the countries
+  chosen, the capital's pool and the supplies and fuel lying in every other province it controls; with
+  `hoiEntryDaysDumps` set, every such province to a file as well. Armed after Play is pressed: four breakpoints are
+  all the debug registers there are, and the front end's calls need one.
+- `probes/hoifillpasses.lua` - one breakpoint at the head of each pass of the filling (the call of
+  `CSupply::DailySupplyPass` inside `RunSupplyAndConvoyIterations`, rva `0x278F36`), keeping chosen provinces' supplies
+  and fuel in memory, 251 lines, written afterwards.
+
+**What they showed.**
+
+- **The first day is OpenHOI3's to the thousandth**: before it and after it, the capital's pool and the sum over the
+  provinces agree for Japan, the United States, Colombia, Republican Spain and Germany, and every province of the
+  first four one by one (22, 84, 11 provinces and Colombia's).
+- **`max_supply_depot_distance` is 249** in the running game as in OpenHOI3, so both run 251 passes.
+- **After the filling they part**, for Japan in a pattern: along Korea's east coast (5281, 5217, 5184, 5149, 5117,
+  5059) lumps of about 59.5 supplies stand in every other province, and OpenHOI3 has them one province along; lumps
+  of 36.0 likewise about Pyongyang (5022, 4984, 5056). Germany agrees whole, and in one run Republican Spain does,
+  119 provinces of 119.
+- **Pass by pass**, eighteen provinces: the two agree exactly for the first passes and then differ by a few
+  thousandths to a few hundredths (Hamhung, 4896, at pass 3: 71.928 against 71.964), and the lumps keep step until
+  about pass 36 to 46, where one side's lump moves a pass before the other's.
+- **The running game does not agree with itself.** Three runs gave Japan 14724.280 at the entry's end; a fourth gave
+  **14760.076**, its first day already 0.005 apart in Tokyo's pool (14736.292 against 14736.287) and its lumps at the
+  entry's end in other provinces again (5281, 5217, 5184 and 5117 all holding 59.574). Colombia ended one run at
+  180.028 and another at 184.571 - the start save has 184.577. The United States' entry ended at 8464.891, 8478.200
+  and, in the save, 8473.791.
+
+**So the filling is sensitive to its beginnings**: 251 passes carry a difference of thousandths in what a province
+passes on into which province a 36 or 59.5 lump stands in at the end, and so into the stockpile by tens. Japan's
+runs lie 35.8 apart, one lump; OpenHOI3's 14839.053 is 114.8 above the lowest, about three. What differs at the
+beginning is not read: a new game's weather differs from run to run (section 75) and the pass's tax reads the mud,
+which is the likely source (`inferred`).
+
+**Not done**: nothing here says OpenHOI3's filling is the original's rule for rule beyond the passes where the two
+agree exactly - the first three for Hamhung, the first 36 to 45 for the lumps logged; a run of the original with its
+weather put into OpenHOI3 (or its mud read at the filling and given to `supplypass`) would be the like-for-like.
