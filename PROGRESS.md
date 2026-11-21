@@ -353,7 +353,7 @@ Definitions out of `common/` and the rest of the mod. Their `LoadKey` is the gra
 | `CEU3BitmapFont` | `CBitmapFont` |  | 8 | 1/6 | 15 |  | 126 | read |  |
 | `CEU3DialogGuiType` | `CWindowType` |  |  | 1/1 | 1 |  | 30 | placed |  |
 | `CEU3Graphics` | `CGraphics` |  |  |  | 6 |  | 2 | keys |  |
-| `CEU3Gui` | `CGui` |  |  |  | 2 |  | 3 | RTTI |  |
+| `CEU3Gui` | `CGui` |  |  |  | 3 |  | 3 | RTTI |  |
 | `CEU3SoundConfigurator` | `CSoundConfigurator` |  |  |  | 2 |  |  | keys | plumbing |
 | `CFactionModifier` | `CModifier` |  |  | 1/2 |  |  | 4 | RTTI |  |
 | `CFlagType` | `C3dObjectType` |  |  | 1/1 | 1 |  | 1 | placed |  |
@@ -1253,7 +1253,7 @@ Windows, pages, sprites and the map's own drawing.
 | `CExpeditionaryForceDialog` | `CEU3Dialog` |  | 5 |  | 11 |  |  | read |  |
 | `CFixedWindow` | `TWindow` |  | 34 |  | 24 |  |  | read |  |
 | `CFont` | `CPersistent` |  |  |  |  |  |  | RTTI |  |
-| `CGui` | `TGui` `CPersistent` `CFactory` |  | 12 |  | 4 |  |  | read |  |
+| `CGui` | `TGui` `CPersistent` `CFactory` |  | 12 |  | 5 |  |  | read |  |
 | `CGuiObject` | `TCollisionObserver` |  | 9 |  | 2 |  |  | read |  |
 | `CGuiType` | `CPersistent` |  | 3 |  | 1 |  |  | keys |  |
 | `CLawChangeConfirmDialog` | `CEU3Dialog` | 0x74 | 3 |  | 4 |  |  | part |  |

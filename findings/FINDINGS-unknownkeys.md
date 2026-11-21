@@ -8,6 +8,18 @@ written when a mod's file has a bad key"), `FINDINGS-triggergrammar.md` section 
 `FINDINGS-effectgrammar.md` section 2 - and this file adds the survey that says how far it reaches,
 four default arms nobody had read, and the answer per kind of file.*
 
+> **Corrected on 2026-11-22** (`FINDINGS-guifolders.md`, section 4.0). This file says below that an unknown
+> block is skipped nowhere but in `CCountry::LoadKey`, having found `ParseSkipValue`'s one caller. That is
+> wrong for every loader whose fallback is **`ReportUnknownKey`** (`0x67A7B0`) - 34 of them by this file's
+> own survey, the `.mod` descriptor's among them: its last act is a call to `CParseContext::SkipBlock`
+> (`0x67A700`), which steps over the unknown key's block with its braces balanced. So where sections 1 to 3
+> say a block is unsafe "in every row but the last two", read: unsafe where the loader only logs or returns
+> (`CGuiType::LoadKey` and the loaders it serves, the script loaders, the rows named there), and stepped
+> over whole where the loader goes to `ReportUnknownKey`. And the message that function queues is read:
+> `CPersistent::Load` logs it on channel `0x1000` as each `Load` ends. The rule a mod was given from this
+> file - a new key in a file the original reads is a scalar - stays the safe one; it is stricter than the
+> bytes ask in those 34 loaders, and which loader a file goes through is not something a mod can see.
+
 **Synopsis.** A loader reads `key = value` one pair at a time and nothing steps over a value it was not
 asked to read: **`ParseSkipValue` has one caller in the whole image, `CCountry::LoadKey`**. So in every
 other object an unknown key written with a **scalar** is passed over cleanly - silently, or with a log

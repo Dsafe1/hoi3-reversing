@@ -997,9 +997,9 @@
    "name": "StringKeyNodeInsert",
    "signature": "void __stdcall StringKeyNodeInsert(void * table, void * name, void * value)",
    "no_signature": null,
-   "comment": "The other arm of NameTree_Insert (rva 0x4D8A0), taken when the container's mode byte at +8 is 1. Allocates a 0x24-byte node holding the key as a std::string and chains it on the list at container+0x14. **Not the path the GUI uses**: CGui+0x3C reads 0, as do all six registries on all 206 live CFixedWindow objects. `ret 0xc`. Signature corrected 2026-10-02 by the signature audit (reversing/findings/FINDINGS-sigaudit.md).",
+   "comment": "The other arm of NameTree_Insert (rva 0x4D8A0), taken when the container's mode byte at +8 is 1. Allocates a 0x24-byte entry - the value at +0, the key as a std::string at +4, an inserted byte at +0x20 - and puts it on the pending list at container +0x14 **in key order**: it walks the list comparing keys byte for byte, case and all, and inserts before the first greater one, else at the end; an equal key goes after the ones already there. **This is the path a `guiTypes` block takes while it is read** (corrected 2026-11-22): CGui_LoadGuiTypes sets the mode byte through NameTree_BeginBatch and NameTree_FinishBatch (rva 0x347A00) moves the list into the tree and clears it - which is why CGui+0x3C reads 0 in a running game, as do all six registries on all 206 live CFixedWindow objects. `ret 0xc`. Signature corrected 2026-10-02 by the signature audit (reversing/findings/FINDINGS-sigaudit.md).",
    "confidence": "confirmed",
-   "source": "reversing/findings/FINDINGS-guilive.md"
+   "source": "reversing/findings/FINDINGS-guilive.md; reversing/findings/FINDINGS-guifolders.md"
   },
   {
    "rva": "0x4DA70",
@@ -1007,9 +1007,9 @@
    "name": "TernarySearchTreeInsert",
    "signature": "void __stdcall TernarySearchTreeInsert(char* key@EAX, void* table@stack:4, void** slot@stack:8, void* value@stack:0xC)",
    "no_signature": null,
-   "comment": "The insert half of the ternary search tree TernarySearchTreeFind (rva 0x67E030) reads. `ret 0xc` with three stack args and the key in EAX. Lowercases each character with tolower at 0x44DAA1 before storing it in the node, which is why the lookup is case insensitive from both ends. **On a key already in the tree it overwrites the node's value at 0x44DB14 and still increments the count at container+0xC** - so a duplicate guiTypes name silently replaces the earlier one, leaks the earlier CGuiType, and leaves the count over-reporting. The live gui-type tree holds 1547 distinct names under a count of 1550. Signature corrected 2026-10-02 by the signature audit (reversing/findings/FINDINGS-sigaudit.md).",
+   "comment": "The insert half of the ternary search tree TernarySearchTreeFind (rva 0x67E030) reads. `ret 0xc` with three stack args and the key in EAX. Lowercases each character with tolower at 0x44DAA1 before storing it in the node, which is why the lookup is case insensitive from both ends. **On a key already in the tree it overwrites the node's value at 0x44DB14 and still increments the count at container+0xC** - so of two guiTypes entries of one name the one inserted second stands, the other CGuiType is leaked, and the count over-reports. **Second is not later in the file** (corrected 2026-11-22): a block's entries are inserted by NameTree_FinishBatch (rva 0x347A00), middle of the sorted batch first, so inside one `guiTypes` block either of the two may stand; across blocks, and so across files, the later one does. The live gui-type tree holds 1547 distinct names under a count of 1550. Signature corrected 2026-10-02 by the signature audit (reversing/findings/FINDINGS-sigaudit.md).",
    "confidence": "confirmed",
-   "source": "reversing/findings/FINDINGS-guilive.md"
+   "source": "reversing/findings/FINDINGS-guilive.md; reversing/findings/FINDINGS-guifolders.md"
   },
   {
    "rva": "0x4EE90",
@@ -15506,9 +15506,10 @@
    "kind": "function",
    "name": "CEU3Graphics::LoadKey",
    "signature": "void __thiscall CEU3Graphics::LoadKey(CEU3Graphics* this, CParseContext* parse, SaveToken key)",
-   "comment": "**The keys its switch names**, 5 of them, one case each: `bitmapfonts`, `fonts`, `lightTypes`, `objectTypes`, `spriteTypes`. Read from the switch by reversing/scripts/definitions.py. A loader may resolve further keys as names out of a database - CGovernment and CMinister both do - but anything that is neither is dropped in silence.",
+   "no_signature": null,
+   "comment": "**The keys its switch names**, 5 of them, one case each: `bitmapfonts`, `fonts`, `lightTypes`, `objectTypes`, `spriteTypes`. Read from the switch by reversing/scripts/definitions.py. **Any other top-level key of a `.gfx` file goes to ReportUnknownKey** (VA 0xA71135): a message queued and, where the key was written with a block, the block stepped over. The three type blocks are read by Graphics_LoadTypeBlock (rva 0x678170). See reversing/findings/FINDINGS-guifolders.md, section 5.",
    "confidence": "confirmed",
-   "source": "reversing/findings/FINDINGS-definitions.md"
+   "source": "reversing/findings/FINDINGS-definitions.md; reversing/findings/FINDINGS-guifolders.md"
   },
   {
    "rva": "0x6788D0",
@@ -15649,9 +15650,10 @@
    "kind": "function",
    "name": "ReportUnknownKey",
    "signature": "void __cdecl ReportUnknownKey(CParseContext* parse@EDI)",
-   "comment": "**The fallback for a loader with nothing else to try, and it does not log.** It builds the text `\"Unexpected\"` plus the key and appends it to the list at `CParseContext +4`; for a `common/` file nothing ever reads that list and the parse context's destructor frees it. **55 callers** - and a loader that resolves keys as names does not come here at all: CCountryHistory tries four databases and ends at its own `countryhistory.cpp:450`, `Unknown History Command`, which is why hooking this was not enough to see a mod's mistakes. LogSink::Write is where they all meet.",
+   "no_signature": null,
+   "comment": "**The fallback for a loader with nothing else to try: it queues a message and steps over the key's block.** It builds the text `\"Unexpected\"` plus the key, appends it to the list at `CParseContext +4` and raises the count at +0xC; sets the byte at +0x14; and **ends with CParseContext::SkipBlock (rva 0x67A700), which, where the value just read is `{`, reads on to the matching `}`** - so an unknown key written with a block is passed over whole by every loader that comes here (corrected 2026-11-22; the block had been taken to leak into the enclosing object). The list is not unread either: CPersistent::Load tests the count as each Load ends (VA 0xA7C0F6) and, where it is not nought, logs `Error: \"<the messages>\" in file: \"<file>\" near line: <n>` (persistent.cpp:39, channel 0x1000), frees the list and returns without AfterLoad. No log file in hand shows a line of channel 0x1000, so whether that reaches a file is not established. **55 callers** - and a loader that resolves keys as names does not come here at all: CCountryHistory tries four databases and ends at its own `countryhistory.cpp:450`, `Unknown History Command`, which is why hooking this was not enough to see a mod's mistakes. LogSink::Write is where they all meet.",
    "confidence": "confirmed",
-   "source": "reversing/findings/FINDINGS-script.md"
+   "source": "reversing/findings/FINDINGS-script.md; reversing/findings/FINDINGS-guifolders.md"
   },
   {
    "rva": "0x67A960",
@@ -15677,9 +15679,9 @@
    "name": "ParseSkipValue",
    "signature": "bool __stdcall ParseSkipValue(CParseContext* parse@EDI) @AL",
    "no_signature": null,
-   "comment": "Steps over the value of a key the class does not handle, counting `{` and `}` so a whole block goes by. CCountry slot 4 calls it for the keys in its ignore list. **That is its only caller in the image** (the call at rva 0xCCDF2, 0x52 into CCountry::LoadKey), found 2026-11-20 by reading every E8/E9/0F 8x in `.text` at every byte offset as a rel32 branch (reversing/scripts/loaderarms.py). So no other loader steps over a value it was not asked to read: an unknown key written with a block has the block's contents read as the enclosing object's own keys. See reversing/findings/FINDINGS-unknownkeys.md, section 2.",
+   "comment": "Steps over the value of a key the class does not handle, counting `{` and `}` so a whole block goes by. CCountry slot 4 calls it for the keys in its ignore list. **That is its only caller in the image** (the call at rva 0xCCDF2, 0x52 into CCountry::LoadKey), found 2026-11-20 by reading every E8/E9/0F 8x in `.text` at every byte offset as a rel32 branch (reversing/scripts/loaderarms.py). **It is not the only thing that steps over a block** (corrected 2026-11-22): ReportUnknownKey ends with CParseContext::SkipBlock (rva 0x67A700), so the loaders whose default arm is ReportUnknownKey - 34 by loaderarms.py - pass over an unknown key's block too. Where a default arm does neither (it returns, or logs a line of its own, as CGuiType::LoadKey does), an unknown key written with a block has the block's contents read as the enclosing object's own keys. See reversing/findings/FINDINGS-unknownkeys.md, section 2.",
    "confidence": "confirmed",
-   "source": "BiceLib/GameClasses/CPersistent.hpp:75; reversing/findings/FINDINGS-unknownkeys.md"
+   "source": "BiceLib/GameClasses/CPersistent.hpp:75; reversing/findings/FINDINGS-unknownkeys.md; reversing/findings/FINDINGS-guifolders.md"
   },
   {
    "rva": "0x67ACB0",
@@ -15771,9 +15773,9 @@
    "name": "CPersistent::Load",
    "signature": "void __thiscall CPersistent::Load(CPersistent* this, CParseContext* parse)",
    "no_signature": null,
-   "comment": "**Slot 3 of CPersistent, and the load half of the persistence pair.** Renamed from `CParseContext::ReportMessages`, which described only its error tail. It sits in **748 vftable slots, every one of them slot 3, across 747 classes** - the same classes whose slot 1 is CPersistent::Save (rva 0x5BB10). `this` arrives in ECX (stored at 0xA7C074 and used for both virtual calls) and the CParseContext is the one stack argument, `ret 4` - so it is a __thiscall, which is how the CPersistent slot-3 record already writes it; the entry said __stdcall until 2026-11-04.\n\nExtent 0xA7C050..0xA7C39F with **two `ret 4` exits** and int3 padding at 0xA7C3A2: 0xA7C11A is the success path, and the cold path from 0xA7C11D shares the frame (trap 3).\n\n**What it does**: a loop - peek the tokenizer's next token (its slot 1 when +0x110 is clear, 0x13 when it answers null); stop on `}` (token 4) or end of file (0x13); otherwise ParseReadKeyValue and **this's slot 4, LoadKey(parse, key token)**. At the stop it consumes the token (the tokenizer's slot 1) and then, **only when the parse context holds no message (+0xC == 0), calls this's slot 5, AfterLoad**. So an AfterLoad runs **at the close of that object's own block**, a child's before its parent's, and there is no pass over the objects afterwards; a top-level game state's slot 5 is the empty stub 0xABF890. When messages are pending it instead joins them (CParseContext::MessagesAsText 0x67AB40), logs `persistent.cpp` line 39 `Error: \"` ... `\" in file: \"` ... `\" near line: `, builds `Error reading this file, check log: <file> <text>`, frees the messages (0xA7BAF0) and returns **without the AfterLoad** - so the object that was open when a parse error was recorded loses its AfterLoad, and the objects after it, the list being empty again, keep theirs. A key LoadKey does not take adds no message, so an unknown key never reaches this tail. Blocks a LoadKey reads by its own loop (a faction by name, `sunk_ships`, `fired_events`, `strategic_warfare`, `battle_plan`) do not come through here and get no AfterLoad from it. **Seven direct callers** - CGameState::LoadKey (a savegame), CUnitPlan::LoadKey, CSetPlanObjectivesCommand::LoadKey, the bookmarks loader at 0x1CBB0, and three DLC and competitive-mode paths - and every slot 3. See reversing/findings/FINDINGS-savegame.md section A.4 and reversing/findings/FINDINGS-script.md.",
+   "comment": "**Slot 3 of CPersistent, and the load half of the persistence pair.** Renamed from `CParseContext::ReportMessages`, which described only its error tail. It sits in **748 vftable slots, every one of them slot 3, across 747 classes** - the same classes whose slot 1 is CPersistent::Save (rva 0x5BB10). `this` arrives in ECX (stored at 0xA7C074 and used for both virtual calls) and the CParseContext is the one stack argument, `ret 4` - so it is a __thiscall, which is how the CPersistent slot-3 record already writes it; the entry said __stdcall until 2026-11-04.\n\nExtent 0xA7C050..0xA7C39F with **two `ret 4` exits** and int3 padding at 0xA7C3A2: 0xA7C11A is the success path, and the cold path from 0xA7C11D shares the frame (trap 3).\n\n**What it does**: a loop - peek the tokenizer's next token (its slot 1 when +0x110 is clear, 0x13 when it answers null); stop on `}` (token 4) or end of file (0x13); otherwise ParseReadKeyValue and **this's slot 4, LoadKey(parse, key token)**. At the stop it consumes the token (the tokenizer's slot 1) and then, **only when the parse context holds no message (+0xC == 0), calls this's slot 5, AfterLoad**. So an AfterLoad runs **at the close of that object's own block**, a child's before its parent's, and there is no pass over the objects afterwards; a top-level game state's slot 5 is the empty stub 0xABF890. When messages are pending it instead joins them (CParseContext::MessagesAsText 0x67AB40), logs `persistent.cpp` line 39 `Error: \"` ... `\" in file: \"` ... `\" near line: `, builds `Error reading this file, check log: <file> <text>`, frees the messages (0xA7BAF0) and returns **without the AfterLoad** - so the object that was open when a parse error was recorded loses its AfterLoad, and the objects after it, the list being empty again, keep theirs. A key LoadKey passes over without ReportUnknownKey adds no message; **one that goes to ReportUnknownKey does** (it raises +0xC), so the Load that ends next on that context - the enclosing object's, or a later sibling's where the reporter was a factory outside any Load - takes this tail and loses its AfterLoad (corrected 2026-11-22). Blocks a LoadKey reads by its own loop (a faction by name, `sunk_ships`, `fired_events`, `strategic_warfare`, `battle_plan`) do not come through here and get no AfterLoad from it. **Seven direct callers** - CGameState::LoadKey (a savegame), CUnitPlan::LoadKey, CSetPlanObjectivesCommand::LoadKey, the bookmarks loader at 0x1CBB0, and three DLC and competitive-mode paths - and every slot 3. See reversing/findings/FINDINGS-savegame.md section A.4 and reversing/findings/FINDINGS-script.md.",
    "confidence": "confirmed",
-   "source": "reversing/findings/FINDINGS-savegame.md"
+   "source": "reversing/findings/FINDINGS-savegame.md; reversing/findings/FINDINGS-guifolders.md"
   },
   {
    "rva": "0x67C3B0",
@@ -15817,9 +15819,9 @@
    "name": "CGui_LoadGuiTypes",
    "signature": "void __stdcall CGui_LoadGuiTypes(CParseContext* parse@stack:4, void* registry@stack:8, void* factory@stack:0xC)",
    "no_signature": null,
-   "comment": "The body of the `guiTypes` block, and the only caller is CGui::LoadKey (rva 0x67D700). Its three arguments are the parse context, `&CGui+0x34` (the ternary search tree) and `CGui+0xC` (the CFactory base) - which is the whole shape of the mechanism, since the registry is non-empty by the time CEU3Gui::GetGuiType is called. **`inferred`: the body was not read.** What it would settle is whether a duplicate gui-type name replaces the earlier one or is dropped, which is a live modding question. Signature corrected 2026-10-02 by the signature audit (reversing/findings/FINDINGS-sigaudit.md).",
+   "comment": "The body of the `guiTypes` block, and the only caller is CGui::LoadKey (rva 0x67D700). Its three arguments are the parse context, `&CGui+0x34` (the ternary search tree) and `CGui+0xC` (the CFactory base) - which is the whole shape of the mechanism, since the registry is non-empty by the time CEU3Gui::GetGuiType is called. **Read 2026-10-02 (FINDINGS-guilive.md) and again 2026-11-22.** Before the loop it calls the registry's slot 3 (NameTree_BeginBatch) and after it slot 4 (NameTree_FinishBatch), so a block's types reach the tree together, middle first, and a duplicate name inside one block is settled by that order, not by the file's. The loop: peek; `}` or end of file ends it; ParseReadKeyValue; factory slot 2 (CEU3Gui::CreateTypeByToken) with the key's token; **null - a kind the factory does not make - and the loop goes straight on, the block having been stepped over by ReportUnknownKey inside the factory**; otherwise the type's slot 3 (Load) and the registry's slot 6 with the type's own name. Signature corrected 2026-10-02 by the signature audit (reversing/findings/FINDINGS-sigaudit.md).",
    "confidence": "confirmed",
-   "source": "reversing/findings/FINDINGS-gui.md"
+   "source": "reversing/findings/FINDINGS-gui.md; reversing/findings/FINDINGS-guifolders.md"
   },
   {
    "rva": "0x67E030",
@@ -16176,10 +16178,11 @@
    "rva": "0x6C8710",
    "kind": "function",
    "name": "CGuiType::LoadKey",
-   "comment": "**The five keys every gui element in a `.gui` file accepts**, and the bottom of the forwarding chain from CEU3DialogGuiType and CWindowType: `name` (26), `dontRender`, `pdx_tooltip`, `pdx_tooltip_delayed`, `scope`. The `name` case is `add edi, 8; call 0xA7AFB0` (ParseString), so **`CGuiType +8` is the name** - the same offset CObjectType uses, which is what lets one StringHashFind instantiation keyed at `value+8` serve both families.",
+   "signature": "void __thiscall CGuiType::LoadKey(CGuiType* this, CParseContext* parse, SaveToken key)",
+   "no_signature": null,
+   "comment": "**The five keys every gui element in a `.gui` file accepts**, and the bottom of the forwarding chain from CEU3DialogGuiType and CWindowType: `name` (26), `dontRender`, `pdx_tooltip`, `pdx_tooltip_delayed`, `scope`. The `name` case is `add edi, 8; call 0xA7AFB0` (ParseString), so **`CGuiType +8` is the name** - the same offset CObjectType uses, which is what lets one StringHashFind instantiation keyed at `value+8` serve both families. **The default arm (VA 0xAC8838) consumes nothing**: it logs `Unknown gui statement '<key> = <value>' in <file> #<line>` (guitype.cpp:60, channel 0x1000) and returns - no ReportUnknownKey, so no SkipBlock. An unknown `key = scalar` inside any gui element is therefore passed over cleanly, and an unknown `key = { }` is not: its contents are read as the element's own keys (a `name` inside renames the element) and its `}` ends the element early. Every gui type's slot 4 forwards its default here - windowType, eu3dialogtype (through CWindowType), iconType, guiButtonType/checkboxType, instantTextBoxType, textBoxType, editBoxType, listboxType, scrollbarType, positionType, OverlappingElementsBoxType, 3dButtonType. Token 0xA2 `dontRender` returns without reading; 0x194 `pdx_tooltip` to +0x5C and 0x195 `pdx_tooltip_delayed` to +0x60 through the text table; 0x1AA `scope` copies the value's text to +0x40. See reversing/findings/FINDINGS-guifolders.md, section 4.",
    "confidence": "confirmed",
-   "source": "reversing/findings/FINDINGS-gui.md",
-   "signature": "void __thiscall CGuiType::LoadKey(CGuiType* this, CParseContext* parse, SaveToken key)"
+   "source": "reversing/findings/FINDINGS-gui.md; reversing/findings/FINDINGS-guifolders.md"
   },
   {
    "rva": "0x6CF500",
@@ -64405,9 +64408,9 @@
    "name": "ObjectType_CreateByToken",
    "signature": "void* __stdcall ObjectType_CreateByToken(void* reader@stack:4, int token@stack:8, void* graphics@ECX) @EAX",
    "no_signature": null,
-   "comment": "**Makes the object type a keyword in an `objectTypes` or `spriteTypes` block names**, by its token: 0x135 animatedmaptext (0x114 bytes, 0x7166D0); tokens 0x1D..0x118 through a byte table at VA 0xA70A9C and a jump table at VA 0xA70A5C - among them 0x5D mapTextType (MapTextType_Construct, 0x90 bytes); and **tokens 0x139..0x1AD through a second byte table at VA 0xA70BD0 and jump table at VA 0xA70B98**: 313 progressbartype (0x180 bytes, CProgressBarType::CProgressBarType 0x726CA0), 334 bitmapfont, 337 progressbar3dType (0x1AC bytes, 0x70DF70), 342 gunSmoke, 376 tileSpriteType, 379 PieChartType, 381 billboardType, 389 scrollingSprite (0x120 bytes, 0x71F7A0), 398 BarChartType, 400 LineChartType, 427 pdxmesh, 428 battlearrow, 429 mapinfo. For any other token the unknown-key report (0x67A7B0) and null. Stores the token at the result's +4. One caller, rva 0x440B2B - the default arm of the CEU3Graphics factory 0x4408E0, which makes maskedShieldType and four others itself.",
+   "comment": "**Makes the object type a keyword in an `objectTypes` or `spriteTypes` block names**, by its token: 0x135 animatedmaptext (0x114 bytes, 0x7166D0); tokens 0x1D..0x118 through a byte table at VA 0xA70A9C and a jump table at VA 0xA70A5C - among them 0x5D mapTextType (MapTextType_Construct, 0x90 bytes); and **tokens 0x139..0x1AD through a second byte table at VA 0xA70BD0 and jump table at VA 0xA70B98**: 313 progressbartype (0x180 bytes, CProgressBarType::CProgressBarType 0x726CA0), 334 bitmapfont, 337 progressbar3dType (0x1AC bytes, 0x70DF70), 342 gunSmoke, 376 tileSpriteType, 379 PieChartType, 381 billboardType, 389 scrollingSprite (0x120 bytes, 0x71F7A0), 398 BarChartType, 400 LineChartType, 427 pdxmesh, 428 battlearrow, 429 mapinfo. For any other token the unknown-key report (0x67A7B0) and null. Stores the token at the result's +4. One caller, rva 0x440B2B - the default arm of the CEU3Graphics factory 0x4408E0, which makes maskedShieldType and four others itself. **The unknown-token arm does not return its null cleanly** (read 2026-11-22): VA 0xA70A3C calls ReportUnknownKey, 0xA70A44 clears EAX and control falls into the shared tail 0xA70A46, whose `mov [eax+4], ebx` then writes the token to address 4 - an access violation. So a kind neither graphics factory makes, written inside `spriteTypes`, `objectTypes` or `lightTypes`, faults while the `.gfx` files load (by the bytes; not provoked, and no handler was looked for). The kinds this function makes besides those above, from the first table (VA 0xA70A9C / 0xA70A5C): font (29), spriteType (53), meshType (56), animatedMeshType (58), particleType (66), flareType (67), resizeableSpriteType (69), textSpriteType (70), lightType (71), corneredTileSpriteType (84), arrowType (86), primitiveType (90), mapTextType (93), panelType (99), animatedType (280). See reversing/findings/FINDINGS-guifolders.md, section 5.",
    "confidence": "inferred",
-   "source": "reversing/findings/FINDINGS-farmap.md"
+   "source": "reversing/findings/FINDINGS-farmap.md; reversing/findings/FINDINGS-guifolders.md"
   },
   {
    "rva": "0x168C388",
@@ -80538,6 +80541,76 @@
    "comment": "**Gives a list box a new size**, `size` a pair of shorts, width low and height high; `ret 4`. Hands the pair to the background (+0xD4, its slot 64) where there is one; stores it at +0xDC (width, and height at +0xDE) and in the display object (+0xB4)'s +0x126; resizes the scrollbar (+0xF8) through 0x69EDB0 with (-1, height), the width left alone; entry_count (+0x144) = the entries' count. In the rows mode, with an entry: **rows (+0x148) = (int)(height / the first entry's height)** and the scrollbar's range is set to 0 .. max(entries - rows, 0) x 1000; in the heights mode a remembered entry (+0x14C) is shown again through slot 8. Then slot 27 (Layout), and the scrollbar's slot 14 where rows <= entries. So a caller that resizes a list changes how many rows it shows. Callers include CWindowForSubUnitsEntry::GetSize and the outliner. The name is ours. See reversing/findings/FINDINGS-unitpanel.md, section 8.",
    "confidence": "confirmed",
    "source": "reversing/findings/FINDINGS-unitpanel.md"
+  },
+  {
+   "rva": "0x67A700",
+   "kind": "function",
+   "name": "CParseContext::SkipBlock",
+   "signature": "void __thiscall CParseContext::SkipBlock(CParseContext* this)",
+   "no_signature": null,
+   "comment": "**Steps over the block of the key just read, braces balanced - and ReportUnknownKey ends by calling it.** Raises the depth counter at VA 0x1BEA4D4; where the value token (+0x228) is not `{` (token 3) it lowers the counter and returns. Otherwise a loop of CPersistent::Load's shape: peek the tokenizer; on `}` (4) or end of file (0x13) consume it, lower the counter and return; else ParseReadKeyValue and, where that pair's value is `{` again, itself (the call at VA 0xA7A77D). Two callers in the image, both rel32: itself and ReportUnknownKey (VA 0xA7A944). So **every loader whose default arm is ReportUnknownKey passes over an unknown key's whole block**, which ParseSkipValue's one caller had been read as saying nothing did. It reads pairs, so inside the skipped block a key with no `=` leaves +0x228 holding the pair before it (not followed here). ECX the context, no stack argument, bare `ret` at VA 0xA7A79A and 0xA7A7A5. See reversing/findings/FINDINGS-guifolders.md, section 4.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-guifolders.md"
+  },
+  {
+   "rva": "0x678170",
+   "kind": "function",
+   "name": "Graphics_LoadTypeBlock",
+   "signature": "void __stdcall Graphics_LoadTypeBlock(CParseContext* parse, void* table, void* factory)",
+   "no_signature": null,
+   "comment": "**The body of a `.gfx` file's `spriteTypes`, `lightTypes` or `objectTypes` block.** The guiTypes reader's loop over again: peek; stop on `}` or end of file and consume it; ParseReadKeyValue; `factory` slot 2 (parse, key token) - for the graphics that is CEU3Graphics' own factory at rva 0x4408E0, whose default arm is ObjectType_CreateByToken; a null answer goes straight to the next key; otherwise the new type's slot 3 (CPersistent::Load) on its block and StringHashInsert(table, type) - the name read from the type's +8, a second type of one name pushed on the bucket's head beside the first. Three callers, all in CEU3Graphics::LoadKey: VA 0xA70F05 (spriteTypes into graphics +0xA0), 0xA70F6B (objectTypes, into a temporary) and 0xA7118B (lightTypes). `ret 0xC`. See reversing/findings/FINDINGS-guifolders.md, section 5.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-guifolders.md"
+  },
+  {
+   "rva": "0x6711B0",
+   "kind": "function",
+   "name": "CGraphics_LoadTypeResources",
+   "signature": "void __cdecl CGraphics_LoadTypeResources(CGraphics* graphics@EAX)",
+   "no_signature": null,
+   "comment": "**Runs once, after the last `.gfx` file: every object type and every sprite type has its slot 6 (LoadResources) called**, whether or not anything will ever ask for it by name. Two walks of the same shape - the object types' table (graphics +0x6BCF0) and then the sprite types' (+0xA0, bucket count +0xA4, buckets +0xA8): for each element whose +0x54 byte and +0x50 dword (`loadType`) are both nought, +0x54 = 1 and slot 6 with the graphics. The sum of the two tables' counts over 50 paces the loading screen's bar, redrawn between elements. One caller, CEU3Application::LoadEverything at VA 0x6319C7, between `Used RAM after .gfx files` and the `Initialise Graphics<` timer. Graphics in EAX, bare `ret` at VA 0xA716C0. The name is ours. **Likely**: the two loop heads and the slot calls were read, the drawing between them and the tail were not. See reversing/findings/FINDINGS-guifolders.md, section 5.",
+   "confidence": "inferred",
+   "source": "reversing/findings/FINDINGS-guifolders.md"
+  },
+  {
+   "rva": "0x67D770",
+   "kind": "function",
+   "name": "CGui::CreateTypeByToken",
+   "signature": "void* __thiscall CGui::CreateTypeByToken(CGui* this, CParseContext* parse, SaveToken token)",
+   "no_signature": null,
+   "comment": "**Which element kinds may stand directly inside `guiTypes = { }`: fifteen, by the key's token.** The receiver is the CFactory subobject at CGui +0xC, so with `this` typed CGui* every displacement in the body reads 0xC low. Tokens 0x7C..0x176 through the byte table at VA 0xA7DAB8 and the jump table at VA 0xA7DA78: guiButtonType (124), textBoxType (130), scrollbarType (137), windowType (152), radioButtonGroupType (157), scrollbargroupType (160), listBoxType (166), editBoxType (167), 3dButtonType (168), positionType (175), layout (176), iconType (179), dropDownMenuType (182), instantTextBoxType (327), OverlappingElementsBoxType (374) - **not checkboxType**, which only a windowType takes. Each case news the type and constructs it; the file's name (tokenizer +4, +0x14) is copied to the type's +0x24. **Any other token: ReportUnknownKey(parse) and null** (VA 0xA7DA5A) - and ReportUnknownKey has by then stepped over the key's block, so the caller's loop goes on with the next sibling. One caller, CEU3Gui's override (rva 0x243670). `ret 8`. See reversing/findings/FINDINGS-guifolders.md, section 4.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-guifolders.md"
+  },
+  {
+   "rva": "0x243670",
+   "kind": "function",
+   "name": "CEU3Gui::CreateTypeByToken",
+   "signature": "void* __thiscall CEU3Gui::CreateTypeByToken(CEU3Gui* this, CParseContext* parse, SaveToken token)",
+   "no_signature": null,
+   "comment": "Slot 2 of CEU3Gui's CFactory table (VA 0x15CD7F4, object offset 0xC), and what CGui_LoadGuiTypes calls for each key of a `guiTypes` block: token 0x1C1 (`eu3dialogtype`) makes a 0x2B4-byte CEU3DialogGuiType - CWindowType::CWindowType and then the tables VA 0x15CD548 / 0x15CD578 - and every other token goes to CGui::CreateTypeByToken. The receiver is the CFactory subobject at +0xC (displacements read 0xC low: its `[edi+0x24]` is CGui +0x30, the graphics). `ret 8`.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-guifolders.md"
+  },
+  {
+   "rva": "0x6C47B0",
+   "kind": "function",
+   "name": "NameTree_BeginBatch",
+   "signature": "void __fastcall NameTree_BeginBatch(void* tree@ECX)",
+   "no_signature": null,
+   "comment": "Slot 3 of the name-tree container (vftable VA 0x1602108): `mov byte [ecx+8], 1; ret` - the mode byte NameTree_Insert tests, so from here every insert is kept on the pending list (StringKeyNodeInsert) and not put in the tree. CGui_LoadGuiTypes calls it on the gui-type registry before a `guiTypes` block's first key (VA 0xA7DF77) and NameTree_FinishBatch after its last. Class-free: one body for every tree.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-guifolders.md"
+  },
+  {
+   "rva": "0x347A00",
+   "kind": "function",
+   "name": "NameTree_FinishBatch",
+   "signature": "void __fastcall NameTree_FinishBatch(void* tree@ECX)",
+   "no_signature": null,
+   "comment": "**Slot 4 of the name-tree container: puts a batch's pending entries into the ternary tree, middle first, so the tree comes out balanced.** Mode byte (+8) = 0; an array (+0x10) of the pending entries in list order - StringKeyNodeInsert keeps that list sorted by key, bytes compared with case - n = +0x1C of them. Then passes: `step = (n+1)/2`, `start = n/2`; each pass inserts every entry not yet inserted (its +0x20 byte) at start, start+step, ... through TernarySearchTreeInsert(key, tree, &root, value); then start halves and step becomes (step > 2 ? step+1 : step)/2, until step is nought; a last walk inserts whatever is left, in order. The entries and the list are then freed and +0x14/+0x18/+0x1C cleared. **So of two entries of one name in one batch, the one inserted later overwrites the other, and which that is hangs on where the pair falls in the sorted array** - five entries with the pair at 1 and 2: the first pass takes 2, the second 1, and the file's *earlier* entry stands. Across batches - one `guiTypes` block each - the later batch overwrites. Called by CGui_LoadGuiTypes at the block's end (VA 0xA7E020).",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-guifolders.md"
   }
  ],
  "structs": [
@@ -94688,8 +94761,8 @@
      "offset": "0xC",
      "name": "messages_count",
      "type": "int",
-     "comment": "How many messages are in the list; cleared when it is freed. Nothing reads it on the way out, which is why a file full of unknown keys is silent.",
-     "source": "reversing/findings/FINDINGS-redeploy.md"
+     "comment": "How many messages are in the list; cleared when it is freed. Raised by ReportUnknownKey for each message. **CPersistent::Load compares it with nought as every Load ends** (VA 0xA7C0F6) and takes its error tail - a line on channel 0x1000, the list freed, no AfterLoad - where it is not (corrected 2026-11-22: this said nothing reads it). A loader whose default arm does not call ReportUnknownKey adds no message, which is why most files with unknown keys are silent.",
+     "source": "reversing/findings/FINDINGS-guifolders.md"
     },
     {
      "offset": "0x8",
@@ -102660,8 +102733,8 @@
      "offset": "0x3C",
      "name": "gui_types_mode",
      "type": "uchar",
-     "comment": "The mode byte of the embedded name tree at +0x34, tested by NameTree_Insert (rva 0x4D8A0): 0 selects the ternary search tree (TernarySearchTreeInsert, rva 0x4DA70), 1 selects the string-keyed node list (rva 0x4D8E0). Reads **0** live, so the gui-type registry is the ternary tree, as the lookup side already said. Container slot 3 (0xAC47B0) is the only thing that writes it a 1 and nothing in the GUI path calls it.",
-     "source": "reversing/findings/FINDINGS-guilive.md"
+     "comment": "The mode byte of the embedded name tree at +0x34, tested by NameTree_Insert (rva 0x4D8A0): 0 selects the ternary search tree (TernarySearchTreeInsert, rva 0x4DA70), 1 selects the string-keyed node list (rva 0x4D8E0). Reads **0** live, so the gui-type registry is the ternary tree, as the lookup side already said. Container slot 3 (NameTree_BeginBatch, 0xAC47B0) is the only thing that writes it a 1, and **CGui_LoadGuiTypes calls it before each `guiTypes` block and slot 4 (NameTree_FinishBatch) after** (corrected 2026-11-22: this said nothing in the GUI path calls it) - so the byte is 1 only while a block is being read.",
+     "source": "reversing/findings/FINDINGS-guifolders.md"
     },
     {
      "offset": "0x40",
@@ -126061,6 +126134,9 @@
   }
  ],
  "vftable_slots": {
+  "CEU3Gui@0xC": {
+   "2": "CreateTypeByToken"
+  },
   "CCreditsScreen": {
    "0": "ScalarDeletingDestructor"
   },
