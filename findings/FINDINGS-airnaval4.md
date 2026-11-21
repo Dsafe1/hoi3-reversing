@@ -284,6 +284,21 @@ token `0x577`) to `+0x90` from `CCountry::LoadKey`. I greped both halves of the 
 trap 14 - `project.json` and `BiceLib/GameClasses/CCountry.hpp` - and neither carries it, so this
 is a first landing of a fact `findings/` already held.
 
+**Both per-wing loops, read 2026-11-21.** The logistical arm (`0x8CFC20`-`0x8CFD85`) builds, for each wing of pool Q not
+on the list at `[ebp-0x60]`, a list of **every** rear province in weather (`0x4B4130 <= [0x1B15240]`) and range (`def
++0x148 >= 1000 x distance` from the wing's current province `+0x130`), in the rear list's order, and calls
+`CreateUnitOrder(0x6FD, wing, list.first, &list, tick, tick + 24)` where it is not empty - not the first province alone.
+**It does not put the wing on `[ebp-0x60]`**, and nothing in `0x8CFC20`-`0x8CFFF8` writes that list, so the strategic arm
+after it orders the same wings again where they have a target, and that later order stands. The strategic arm builds its
+per-wing list the same way (pushes at `0x8CFF49`; the logistical arm's at `0x8CFCDC`), and its token is read **for each
+wing** at `0x8CFF8E`.
+
+**Watched, 2026-11-21**: the running game from the 1944.6.20 bookmark's start save, saved every hour for a day, gives its
+first `strategic_bomb` orders at 06:00 - the American 8th and 15th Air Force, at 2687 and 2884 - nine standing by
+18:00, among them Britain's 3rd and 6th Group, each over a list of Germany's provinces held by their owner; on the fifth
+day three stand, given on the 24th. So the arm is reached in play at stance 2, which settles what this file's headline
+left to the stance distribution.
+
 ### `naval_strike` / `port_strike`, `0x8CFFFB`-`0x8D03E8` (stance 2 only)
 
 The survey walks `agent->enemy_units_sighted (+0x25C)`, resolves each id pair through `0xA9D390`

@@ -662,6 +662,13 @@ The defence value buys a *number of shots* the unit can defend against this tick
 every further shot that tick is judged by `CHANCE_TO_AVOID_HIT_AT_NO_DEF` instead. **That is
 why being outnumbered compounds** rather than scaling linearly.
 
+**The technology bonus is `ground_defence_effiency`** (read 2026-11-21): with a slot left (`0x5CD2D4`), `avoid =
+BASE_CHANCE_TO_AVOID_HIT` (the military block `+0xAC`, `+8`); where the target's slot 15 holds (a land unit), `avoid +=
+countries[target +0x128] -> CTechnologyStatus (+0xDF8) +0x8` (`0x5CD2E2`-`0x5CD30D`), which is `ground_defence_effiency`
+(`FINDINGS-fieldmap.md`, `CTechStatistics`) - the owner's, not a lender's; then `defences_used++`. Otherwise
+`CHANCE_TO_AVOID_HIT_AT_NO_DEF` (`+0xC`). Capped at `99000` (`0x182B8`). No technology of the base game sets the key, so
+in an unmodded game it is nought (`FINDINGS-uinumbers2.md`, 4.4).
+
 **`CUnit::TakeDamage` (`0x1CD360`) spreads one landed shot over every subunit** of the unit
 hit - strength in proportion to each subunit's own maximum, organisation evenly. It
 subtracts nothing: it accumulates into `CSubUnit +0xA8` and `+0xAC`.

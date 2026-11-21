@@ -634,6 +634,31 @@ Functions: `0x4B82F0` `CAIUnit::EstimateAreaNeed` revised confirmed (rewritten w
 
 **Downstream.** The force planners subtract `+0x26C`'s ships from the naval-bomber and surface wants (`FINDINGS-agents.md` E.7), so **a theatre's own fleets cancel the enemy's**, and at peace the want is <= 0. The saves bear this out: the nine non-zero naval-bomber wants in `_01_04_12` (ENG Home and Middle East, USA East and West, JAP, FRA x2, ITA Metropolitana, ARG) are all negative - a sign check, not a figure check. F.9's question "what fills `+0x25C` at peace" is answered: the fleets of the strategy's war targets; with an empty war-target list it is empty.
 
+### D.1a The war-industry block (read 2026-11-21)
+
+`0x88CB32` to `0x88CE82`, once per listed country after its convoys and fleets. It details D.1's paragraph and corrects
+it in one point.
+
+- The area: `GetActingCapitalLocation(listed)` (`0x42F100`) `-> area (+0x2B4)`, its slot 0 must hold; its provinces
+  (`+0x24`), in order.
+- **A province qualifies** where its owner (`+0x330`) is its controller (`+0x338`) - whoever that is - the listed country
+  is not ourselves, and **we are hostile to the listed country**: our `diplomacy_status_array (+0xE28)[listed id]` has a
+  war (`+0x20`), or either of us is `REB`, or it has an undeclared war (`+0x24`) whose regions take the province in
+  (`0x4763A0`). **The test is against the listed country, not the province's holder** - D.1 had "hostile to us" - and the
+  two can differ where the capital's area holds another owner's land. A strategy war target we are not at war with gives
+  nothing.
+- Weight `1.0f` (`0x171DBAC`), `2.0f` (`0x1718064`) where the strategic resource (`+0x18`) answers slot 14; and current
+  crude oil (`current_producing`, `+0x27C`) `>= 1000`, or else the industry building's `level_current` (`+0x24`) `>= 1000`.
+- **Each agent** (`+0x40` list): walked up to its root unit (`+0x40`), whose slot 65 must hold; its theatre by the root's
+  area id (`+0x68`/`+0x6C`, `0xA9DA00`, the table `0x1A857F0` or `0x1A857F4` by id <= `0x1268`); the theatre's areas
+  (`+0x84`); each area's air bases (`+0x58`). Per base within `DistanceBetweenProvinces <= 800` (`0x320`): `sumBase +=
+  (float)level_current(+0x304 +0x24) / 1000.0` and `sumDist += (float)d`, each rounded to single precision; `1.0 >
+  sumBase` skips the agent; `score = (float)(sumDist / sumBase)`, then `(float)(score / weight)`.
+- **The best** starts at `10000000.0f` (`0x160A7CC`) and is beaten strictly; the province is pushed onto that agent's
+  `strategic_target_provinces (+0x18C)`.
+
+`confirmed` on the listing; the three floats read out of `.rdata`.
+
 ### D.2 `CAIUnit_ManageNavalUnits` (`0x4D0880`), the phases not read before
 
 **Order of phases**: (1) withdraw from a losing sea battle (section B's slot 17); (2) idle fleets home (`0x4D0B30`); (3) port and repair (`FINDINGS-agents.md` C.3); (4) existing orders (`0x4D14F0`); (5) split and merge (C.3); (6) survey (`0x4D2025`); (7) convoy, rebase and tail (`0x4D2418`); (8) patrol (`0x4D323D`); (9) intercept (`0x4D37EA`).

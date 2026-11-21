@@ -713,6 +713,24 @@ to a factionless holder**.
   someone else, the acting capital becomes the leader's.
 - **Every hour, the units of a landless country** (`0x4D8FEC`) are destroyed - but not an exile's.
 
+### C.5a The hourly unit loop, both arms (read 2026-11-21)
+
+`RunCountryHourlyPass` (rva `0xD8EB0`), after each unit's slot 31 (`CUnit::CheckOrderAndCombat`, `0x4D8F7D`):
+
+    0x4D8F7F  cmp [esi+0x40], 0          ; regiments_count
+    0x4D8F8C  call [vtbl+0x3C]           ; slot 15: a land unit
+    0x4D8FAA  cmp [played_countries_array (state +0xBCC) + id*4], 0
+    0x4D8FB5  call CGameState::RemoveUnit(unit, 0, 1)
+    0x4D8FBF  cmp [country+0xCA8], 0      ; id: the null country has 0
+              tag "REB"                   -> keep
+    0x4D8FE3  cmp [country+0xCF8], 0      ; owned_province_count
+    0x4D8FEC  cmp byte [country+0x95], 0  ; government_in_exile
+    0x4D8FFD  call CGameState::RemoveUnit(unit, 0, 1)
+
+So **an empty land unit goes in the hour only for a country nobody plays** - the first arm asks the played array, which
+the record's account had left out - and **every unit of a real, non-rebel country that owns nothing and is not in exile
+goes**, synchronously, as the loop reaches it, after that unit's own check of its order. `confirmed`.
+
 ### C.6 Where it is saved, loaded and set
 
 - **Savegame:** `government_in_exile=yes` inside the country's block, written only when set (`SaveContents`,
@@ -975,6 +993,25 @@ peaceful)`, ending `ret 0x18` at `0x4A36AE`. Below, *old* is the controller on e
     the intelligence refresh list.
 13. `AISubscribers_NotifyControllerChanged(old, province)` (rva `0x4A2F10`, VA `0x8A2F10`): subscriber slot 32. Only `CAIUnit`
     overrides it (`0x8B0E60`, not read).
+
+### D.2a The air and naval arms in detail (read 2026-11-21)
+
+`0x4A27A7` to `0x4A2C6A`, D.2's step 2c and 2d. The two arms have one shape; the naval's differs only in the base
+building (`+0x300` and `+0x58` for `+0x304` and `+0x54`) and the order (`CRebaseOrder`, ctor `0x59A900`).
+
+- **The candidates**: a one-node list holding the old controller, replaced by its faction's member list (`faction
+  +0x28`) where the faction's slot 7 (IsValid) holds (`0x4A2781`-`0x4A27A3`). For each member, its `AirBases` (`+0xD70`);
+  each base other than this province (by id, `+0xD0`): `DistanceBetweenProvinces(this, base) x 1000`, kept where
+  **strictly below** the best (`jge` skips), the best starting at **`0x540BE018` = 1,410,000,920** (an immediate at
+  `0x4A27C2` and `0x4A2A27`). What is kept is the base's air-base building (`+0x54`).
+- **The units** are the list on this province's base building (`+0x54 -> +4`). Each whose owner (`+0x128`) is an enemy
+  of the new controller, `CCountry::IsEnemy(new, owner, province)` (`0x42F210`): with **no candidate**, taken off its
+  base's list (`0x5D49D0`) and `+0x98 = 0`, then, where not moving (`+0x140 <= 0`) and not fighting (`+0x11C <= 0`),
+  `CGameState::QueueUnitRemoval` (`0x684C80`); with **a candidate**, `CUnit::SetBase` (`0x5CDBE0`) and, where it stands in
+  this province (`+0x130`), a new `CRebaseAirOrder` (`0x80` bytes, ctor `0x588D40`, vftable `0x15C688C`) to the base,
+  through `CUnit::SetOrder` (`0x5CD9E0`).
+
+`confirmed`. Not read: the order of a base building's unit list, taken to be the order units were based there.
 
 ### D.3 `CMapProvince::ChangeOwner` and `CMapProvince::SetOwner`
 

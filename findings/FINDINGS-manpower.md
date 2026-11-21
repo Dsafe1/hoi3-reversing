@@ -239,6 +239,11 @@ The first half is the reinforcement pass's own pricing, so a casualty is valued 
 replacing it costs and the modifier decides how much of that comes home. It credits the
 **expeditionary owner** where the unit has one (`+0x28C`), the owner otherwise.
 
+**The technology bonus is the technologies' `casualty_trickleback`** (read 2026-11-21): at `0x5C3FA4`, `trickleback =
+modifiers (+0xDA8) +0x2E8 + CTechnologyStatus (+0xDF8) +0x84`, then `jns`, else nought - the modifier and the technology
+figure of the same name (`FINDINGS-fieldmap.md`), summed before the floor. The base game's industry technology gives 0.01
+a level.
+
 **Nothing to price at the hook**: unlike attrition and rotation, the game hands over a
 manpower figure already.
 
