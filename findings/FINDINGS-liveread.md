@@ -1667,3 +1667,48 @@ original's first two hours, survive in the rewrite and were not looked into.
 (IsConvoyPossible and AlreadyTradingDisabledResource with their answers), `hoiresvalues.lua` (GetResourceValues' six
 floats) and `hoix87.lua` (every thread's control word). All four keep their lines in memory and fetch the hit thread's
 context first, as section 151 found they must.
+
+## 153. A new game's stockpiles at the end of its entry, and over its first paused frames (measured, 2026-11-21)
+
+Asked for OpenHOI3's `firstdays` check, which still parts from the start save `Germany1936_01_01_00` in the supplies of
+fifteen countries and the fuel of one. The working explanation was the AI's first pass, which no new game's entry runs
+(`FINDINGS-startshares.md`, section 7) and which that save, written from the first screen, could be past. It is not the
+explanation for the large ones.
+
+**The probe**, `probes/hoientry.lua` after `hoi.lua`: `hoiEntryArm(path, tags, frames)` before `hoiNewGame`, three
+breakpoints in `CInGameIdler::Update` - its head (rva `0x2559D0`), after its pump of the command queue (`0x255AF4`, the
+instruction after the call to `0x64F850`) and after its AI pass (`0x25627D`, after the call at `0x656278`) - each
+writing the tick, `in_game`, the pause and each chosen country's pool at its acting capital
+(`province +0x15C`, the seven goods from `+8`). It disarms itself after the frames given.
+
+**The run**: the game relaunched, `hoiNewGame(1861)` - The Road to War as Germany, as the reference save - fourteen
+frames logged, the game paused as a new game starts.
+
+| | supplies, first frame's head | the start save | OpenHOI3's `firstdays` |
+| --- | --- | --- | --- |
+| JAP | 14724.280 | 14719.853 | 14839.053 |
+| USA | 8464.891 | 8473.791 | 8499.836 |
+| SPR | 3720.699 | 3708.427 | 3722.048 |
+| COL | 180.026 (fuel 27.900) | 184.577 (fuel 27.896) | 179.998 (fuel 32.454) |
+| ENG | 13443.362 | 13443.352 | 13443.420 |
+| MEX | 455.247 | 455.107 | 455.286 |
+
+- **Nothing moved in fourteen frames**: all forty lines hold the same figures for every country logged, at the head of
+  the frame, after the pump and after the AI pass alike, the tick standing at 60759360 with `in_game` 1 and the pause
+  set. So whatever the first frame's drain runs (section 8 of `FINDINGS-startshares.md`) and whatever the AI's pass
+  does while the game stands paused, neither touches these stockpiles in those frames. *Not shown*: that the AI's pass
+  did anything at all in them - the probe reads pools, not orders.
+- **Japan's and the United States' difference is in the entry itself.** At the first frame's head the running game
+  has Japan at 14724.280, within 4.4 of the save and 114.8 under OpenHOI3; the United States at 8464.891, 8.9 under the
+  save and 34.9 under OpenHOI3. So OpenHOI3 leaves more supplies in those two stockpiles over the two entry days than
+  the original does, and no AI pass is the cause.
+- **Colombia's fuel likewise**: 27.900 in the running game and 27.896 in the save, 32.454 in OpenHOI3.
+- **Two runs of the original differ**: the save and this run part by 4.4 (JAP), 8.9 the other way (USA), 12.3 (SPR),
+  4.6 (COL) and 0.14 (MEX) in supplies. Some of that is after the entry - Republican Spain's 12.27 is close to six
+  headquarters' 2.010 each - and some cannot be: the United States has *more* in the save. A new game's weather differs
+  from run to run (section 75), which the day's carrying reads. So a difference of a few supplies between a run of
+  OpenHOI3 and one save is within the original's own spread, and Japan's 115 and the United States' 35 are not.
+
+**Not done**: a second run, to give the spread a figure; the frames after the pause is lifted, where the AI's first
+orders would show; and the day's ledger for Japan on the two entry days, which is what would say where the 115 go.
+`OpenHOI3.SaveCheck supplypass` has Japan's two networks - Hamhung's and Tokyo's - among those that differ.
