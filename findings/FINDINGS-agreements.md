@@ -155,7 +155,11 @@ view's index (`[+0x38][view +0x78]`) are interface only - `CCountryView` slots 1
    played, only where it is the state's player (`+0xC34`) **and** automation[0] is 1 - so in multiplayer another human's
    country never expires on this machine.
 5. Automate-trade's path, its rand seeded with 1, is skipped; trades go through (2).
-6. Trade messages to the player are not raised.
+6. Trade messages to the player are not raised. **Only an accepted trade's**: both sites lie on `CTradeAction::Apply`'s
+   accepted branch, after `TRADE_RELATION_CHANGES` (`0xA35F15`). `0xA35F87` compares the state's player with the
+   action's actor (`+0xC`) and `0xA36322` with its recipient (`+0x14`); where it is either and automation[0] is 1, both
+   jump to `0xA368B4`, the branch's common tail, past the player's message (`0xA36632` is the third parties' path, not
+   gated). The decline and the cancel paths hold no test of the flag.
 
 **Offers made by the country** are the foreign minister's (`ForeignMinister_Tick` at its hour, and the Lua trading at the
 country's hour), answered by their recipients as usual. Replies arriving on its own list are skipped by

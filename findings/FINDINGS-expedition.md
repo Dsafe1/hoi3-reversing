@@ -203,6 +203,21 @@ province's holder is in another faction or none. No test of a person, here or in
 `GetCountry`, faction slots, the allocator and the command's constructor. So a played member can receive such units
 unasked; a played landless country's own would go the same way (*inferred*, the state not checked in play).
 
+**The branches, off the listing** (`0x899A10`-`0x899C6E`). Gates: the faction's slot 7 (`0x899A4D`), then the unit list
+`+0xBAC` (every level), node `[0]` the unit and `[8]` the next. Per unit, `oob_level` (`+0x1F4`) 0 skips it; per member of
+`CFaction +0x28` (node `[0]` tag, `[4]` id, `[0xC]` next): the member whose id is the CEU3AI's own (`+0x24`) is passed over
+(`0x899AB3`), so **a landless leader is never its own target**; an exile member (`+0x95`) too; and so is every member where
+the country's `+0x1D8` (its CEU3AI) is null, which never holds for a country with a pass. The leader is `CFaction +0x28`'s
+first node, or `---` where the count `+0x30` is nought (`0x899AF5`). Then slot 15 (`isLand`, `0x899B0E`/`0x899B5D`):
+- **the member is the leader**: not land - send; land - send where its province's controller (`current_province +0x338`)
+  is the leader; otherwise send where that controller's faction (`+0xD8`) is not the country's, skip where it is;
+- **any other member**: not land - skip; land - send only where it controls the unit's province.
+
+So each unit gets at most one command - the leader's arm and a member's exclude each other - and a land unit on ground an
+enemy or a neutral holds goes to the leader; one stays only where its own faction holds the ground and no member walked
+does - the country itself, or a member in exile.
+The constructor is `0x5E95B0(cmd, unit, tag, id)`, posted through the session channel (`+0xBE8` slot 18, `+0x38` slot 6).
+
 **Not settled**: whether the receiver's give-back arm sends such units straight back to a landless lender - it gives
 back where `AreaMayWidenFrontSearch(owner, area, &x, true)` is false, not read for an owner with no land; and which units
 of the landless list are children of others, the command carrying a whole tree. `confirmed` but where marked.
