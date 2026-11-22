@@ -1,0 +1,77 @@
+{
+ "agent": "battleover-bombend",
+ "question": "Read the message part of CBomberCombatant::ReportBombingEnd (rva 0x15E030) completely: who is told BOMBENDTHEM and BOMBENDUS under which tests, how every variable is made (PROV, ATTACKER, ATTACKER_ADJ, ORDER, DAMAGE, DAMAGE_SHORT), the message's other fields and the post.",
+ "source": "reversing/findings/FINDINGS-bombend.md",
+ "addresses": [
+  {
+   "rva": "0x15E030",
+   "kind": "function",
+   "name": "CBomberCombatant::ReportBombingEnd",
+   "signature": "void __thiscall CBomberCombatant::ReportBombingEnd(CBomberCombatant* this)",
+   "no_signature": null,
+   "revises": "Read whole, where the record had only its strings, its reads of +0x10B4..+0x10E4 and the disposal loop: the tests for who is told, every variable, the condition of the men line (the first bomber's order's slot 28), the separators, the NONE text, the dead DAMAGE_SHORT copy and both posts. Confidence inferred -> confirmed.",
+   "comment": "**Slot 10 of CBomberCombatant, which CCombat::End calls on both sides when a bombing ends: the end-of-bombing report.** The three target classes (CGroundTargetCombatant, CLandTargetCombatant, CNavalTargetCombatant) and every other combatant hold the empty stub 0xABF890 (a bare `ret`) at slot 10, so **both messages come from the bombers' call**. Read whole, 0x55E030 to the bare `ret` at 0x55FDEC.\n\n**Early outs** (0x55E051-0x55E074), nothing at all - no message, no tally, no rocket disposal: the combat is a convoy raid's (CCombat +0x2B), the side's `countries` list is empty (count +0x5C; the list is emptied on a beaten side) or its `units` list is (count +0x48).\n\n**The variables** go on the list CCountry::BuildMessageVariables makes for **the local player's country** (CGameState +0xC34 into the country array), whoever is involved, before any test of who is told; appended in this order as {key, value} nodes: `PROV` = the combat's province's name (CProvince@8 slot 7, GetName); `ATTACKER` = CountryNameOfTag and `ATTACKER_ADJ` = CountryAdjectiveOfTag of **the first country on this side's `countries` list** (+0x54 head); `ORDER` = COrder::GetNameKey (slot 6) of the order (CUnit +0xB0) of **the first unit on this side's `units` list** (+0x40 head) - a localisation key (STRAT_BOMB, GROUNDATTACK_BOMB...), which the message texts look up as every value is; then `DAMAGE` and `DAMAGE_SHORT`.\n\n**The damage text**, one std::string built in this order, every line rendered by CInternationalizedText::Render with the game settings' colours (+0x6C..+0x7B):\n1. for each building index 0..count-1 of the building database (0x55E680-0x55E9BA) whose `buildings_destroyed[i]` (+0x10B4) is not nought: `BOMB_DAMAGE_BUILDING` with NAME = the building's display name (CBuilding slot 6, +0x38) and SIZE = FormatFixedPoint(figure, 3), then `\\n`;\n2. for each good 0..6 whose `stockpile_destroyed[g]` (+0x10C4) is not nought: `BOMB_DAMAGE_STOCKPILE`, NAME = GoodName(g), SIZE = FormatFixedPoint(figure, 3), then `\\n`;\n3. the same over `production_destroyed[g]` (+0x10D4): `BOMB_DAMAGE_PRODUCTION`, then `\\n`;\n4. `strength_damage_dealt` (+0x10E4) = itself x k_thousandths_10_combat (10) / 1000, a 64-bit product divided by __alldiv, truncated, **written back** (0x55EF70-0x55EF91) - always, before any test. Then exactly one of: where it is not nought **and the order's slot 28 (GoesForLandUnits: ground attack, interdiction) says yes**, `BOMB_DAMAGE_MEN` with SIZE = FormatMen(the rescaled figure); else, where the order's slot 27 (GoesForShips: naval strike, port strike, carrier protection) says yes: with a ship on the side's sunk list (count +0x30) `BOMB_SINK_SHIP` with SUNK = SunkShipList_Describe(the list +0x28), else where the rescaled figure is not nought `BOMB_DAMAGING_SHIPS`; else nothing. **No newline follows this last line.**\n\nSo lines are separated by a line feed (0x15B57D0) and the three kinds of province line each end in one. FormatFixedPoint(…, 3) is the figure over 1000 with three decimals, truncated; the men figure is trunc(float(rescaled / 1000.0) x 100.0f), so 46.039 strength dealt reads `46`.\n\n**DAMAGE_SHORT is DAMAGE.** At 0x55F3FA the function copies the text into a second string and replaces its **first** line feed (std::string::find from 0, one std::string::replace) with a space (0x15B4E94) - and never reads the copy again: both StringPair_Construct calls (0x55F663, 0x55F728) take the first string at [esp+0xC0], the copy at [esp+0xDC] is only freed (0x55FD8D). After the copy, **where the text is under 3 characters long it becomes the rendered text of the key `NONE`** (0x55F50A), so a bombing that damaged nothing still reports, with 'None'.\n\n**Who is told** (0x55F7A8-0x55FA63): nothing where the first bomber unit's order's slot 24 says no - ReturnTrue on every order class but CNullOrder. Then, comparing ids only: **the local player's country (CGameState +0xC34) on this side's `countries` list (+0x54) -> `BOMBENDTHEM`**; else on **the combat's defender's `countries` list** (CCombat +0x14, +0x54) -> `BOMBENDUS`; else no message. Never both. No test of what was damaged.\n\n**Each message** is CMessage::CMessage(buffer, FindType(name), the variable list, province = the combat's province (CCombat +0x18), an empty head string, 0, **the first bomber country's tag as both the first and the second country**, unit id pair 0/0), posted by **PostMessage<CMessageHandler>** (0x434290) with receiver the message handler and callback CMessageHandler::GotoProvinceForMessage (0x6995D0).\n\n**Then, messages or not** (0x55F9B3): GameStrategicWarfare_RecordBombingEnd(CGameState +0xD68, this) - which therefore sees the rescaled +0x10E4 - and the rocket disposal: for every unit of the side's own list (+0x40), every sub unit whose definition's is_rocket (+0x33) is set goes through RemoveRegimentFromUnit and CGameState::DisposeSubUnit; a unit that lost one and has no sub unit left (+0x40 nought) is taken off the list, forgets the combat (CUnit_ForgetCombat) and goes to CGameState::QueueUnitRemoval; then CUnitList::RemoveSpentSubUnits(the list, shipsOnly 0) at 0x55FD83. The name is ours. See reversing/findings/FINDINGS-bombend.md; the disposal is reversing/findings/FINDINGS-effectrun.md, section 3.12.",
+   "confidence": "confirmed",
+   "evidence": "Every instruction of 0x55E030-0x55FDEC decoded from the entry (annot.py --all, 1,913 lines) and read; vtable.py shows slot 10 = 0xABF890 on CCombatant and the three target classes and 0x55E030 on CBomberCombatant alone (--holding: one table). The separator bytes read from the image: 0x15B57D0 = 0A 00, 0x15B4E94 = 20 00, 0x15B4945 = 00. Both variable values at [esp+0xC0] (0x55F646, 0x55F70B) with the copy at [esp+0xDC] referenced only at 0x55F40A-0x55F4C1 and the frees at 0x55FD8D-0x55FDB8 (grep of the listing for esp+0xDC..0xF0; the hits at 0x55F90F/0x55F932/0x55FAC0 are below a 0x80..0xA0 deeper stack and are the variable list and the type name). Order slots 24/27/28 by vtable.py over all 33 order classes. Wrong if: a second caller reaches the function with another receiver class; or the stack depth at 0x55F70B differs from that at 0x55F646 (it does not: both follow a balanced assign with no pushes outstanding, SEH state 0x47/0x4E/0x51)."
+  },
+  {
+   "rva": "0x10E4C0",
+   "kind": "function",
+   "name": "std::string::find",
+   "signature": "unsigned int __stdcall std::string::find(Hoi3CString* text@stack:4, const char* needle@stack:8, unsigned int length@stack:12, unsigned int from@EAX) @EAX",
+   "no_signature": null,
+   "comment": "`find(const char*, size_t pos, size_t n)`: the first place at or after `from` (EAX) where `length` characters of `needle` stand in `text`, or -1. memchr on the first character (0xB96340) and a compare of the rest (MemCompareRegs), repeated. `ret 0xC`. 97 direct callers.",
+   "confidence": "confirmed",
+   "evidence": "Decoded from VA 0x50E4C0 to the `ret 0xC` at 0x50E54C: bounds against [text+0x10], the memchr loop, `or eax,-1` on failure. Wrong if the success arm at 0x50E54F answers something other than the offset (it was not printed; the caller at 0x55F4A6 compares the result with -1 and uses it as a position)."
+  },
+  {
+   "rva": "0x65BD60",
+   "kind": "function",
+   "name": "std::string::replace",
+   "signature": "Hoi3CString* __stdcall std::string::replace(Hoi3CString* text@ESI, unsigned int at@EDI, unsigned int count@stack:4, Hoi3CString* with@stack:8, unsigned int withFrom@stack:12, unsigned int withCount@stack:16) @EAX",
+   "no_signature": null,
+   "comment": "`replace(pos, n, const string&, pos2, n2)` with the string in ESI and the position in EDI: `count` characters at `at` give way to `withCount` characters of `with` from `withFrom`, both counts clamped to what is there. Throws `string too long`. `ret 0x10`. Likely rather than certain past its head: the clamps, the length check and the first memmove arm were read, the overlapping arms were not. 19 direct callers. One replacement a call - CBomberCombatant::ReportBombingEnd uses it once, on the first line feed only.",
+   "confidence": "inferred",
+   "evidence": "Decoded from VA 0xA5BD60: the two bounds tests, the two clamps, the `string too long` throws, the grow and the memmove pair; the exits at 0xA5C054 and 0xA5C060 are `ret 0x10`. The call at 0x55F4C1 pushes (1, the one-space string, 0, -1). Wrong if the unread arms (0xA5BE63 onward, the self-aliasing case) do something other than the standard library's."
+  },
+  {
+   "rva": "0x6832B0",
+   "kind": "function",
+   "name": "TextReplacement_Construct",
+   "signature": "void* __stdcall TextReplacement_Construct(Hoi3CString* key@EDX, void* object@stack:4, CInternationalizedText* text@stack:8, Hoi3CString* value@stack:12) @EAX",
+   "no_signature": null,
+   "comment": "Builds the 0x40-byte replacement object CInternationalizedText::Replace describes - vftable 0x15FE32C (0x15FE304 while the base part is made), the text at +4, the key (EDX) copied to +8 and the value to +0x24. `ret 0xC`. Where the compiler inlined Replace a caller makes the object with this and appends it to the text's vector itself (the vector push at 0xAC44F0, recorded as SubWindowMap_Add after its other user) - CBomberCombatant::ReportBombingEnd does so for the NAME and SIZE of its building and production lines and calls Replace for the stockpile line's, to the same effect. Likely: the class of the vftable was not looked up. 379 direct callers. The name is ours.",
+   "confidence": "inferred",
+   "evidence": "Decoded whole from VA 0xA832B0 to the `ret 0xC` at 0xA83334; the layout is the one CInternationalizedText::Replace's record gives. Wrong if 0xAC44F0 with EDI = the text's vector is not a push_back of the pointer - not re-read here; its record describes a 0x20-byte {name, pointer} element, which does not fit a vector of pointers, so that record may describe a different instantiation folded onto the same body."
+  },
+  {
+   "rva": "0xB6730",
+   "kind": "function",
+   "name": "CBuilding::GetDisplayName",
+   "signature": "Hoi3CString* __thiscall CBuilding::GetDisplayName(CBuilding* this, Hoi3CString* out) @EAX",
+   "no_signature": null,
+   "comment": "Slot 6 of CBuilding (and of CNullBuilding, which inherits it): a copy of `displayName` (+0x38), the building's name in the player's language, into `out`. `ret 4`. The NAME of the bombing report's BOMB_DAMAGE_BUILDING line. The name is ours.",
+   "confidence": "confirmed",
+   "evidence": "Decoded whole from VA 0x4B6730 (0x2E bytes): `add ecx,0x38`, std::string::assignString(out, that, 0, -1), `ret 4`. vtable.py --holding: CBuilding slot 6 and CNullBuilding slot 6 only. Wrong if +0x38 is not the localised name (the struct record's `displayName`)."
+  }
+ ],
+ "struct_fields": [],
+ "vftable_slots": {
+  "CBuilding": {
+   "6": "GetDisplayName"
+  },
+  "CSubUnit": {
+   "8": "GetName"
+  },
+  "COrder": {
+   "24": "IsAnOrder"
+  }
+ },
+ "frontier": [
+  "0x5BD30",
+  "0xB8AA0",
+  "0xB6760",
+  "0x6C6C50"
+ ],
+ "slots_noted": "CSubUnit slot 8 (VA 0xAC6C50, a copy of the string at +0x68 = the sub unit's name) is recorded as a slot name only: the body is folded with CEU3DialogGuiType slot 8 (five tables, two families), so it gets no class name and no address entry here. COrder slot 24 is ReturnTrue on COrder and every subclass and ReturnFalse on CNullOrder alone (vtable.py over all 33 order classes); the name IsAnOrder is ours, from that pattern and from its one read use here - the gate on the bombing report. The three target combatant classes' slot 10 is the shared empty stub 0xABF890 and is deliberately left unrecorded. Five helpers this reading also met - rvas 0x2F070, 0x32F70, 0x709E20, 0x16F370 and 0x682D00 - are in battleover-conclude.json under StringPair_Construct, CMessageVariable_FromPair, StringPair_Destroy, SunkShipList_Describe and CInternationalizedText_Destroy, read the same way, and are left to that file. One thing it does not say: project.json already holds rva 0x2F070's function as MakeMessageVariable at rva 0x42F070, which is its VIRTUAL address (trap 1) - that stale record wants removing or the other file's entry wants \"replaces\": \"MakeMessageVariable\"."
+}
