@@ -1,0 +1,84 @@
+{
+ "agent": "main session, 2026-11-25",
+ "question": "When does the in-game screen draw AUTOSAVING, SCREENSHOT_TAKEN and MAP_SAVED?",
+ "source": "reversing/findings/FINDINGS-loadingscreen.md",
+ "summary": "AUTOSAVING is drawn on the one frame autosave_delayed is set, the frame presented before the write; the other two for 15 frames from the frame their byte is set. Two comments revised, two counters and two fields new, one field's comment revised.",
+ "addresses": [
+  {
+   "rva": "0x256E10",
+   "kind": "function",
+   "name": "CInGameIdler_Render",
+   "signature": "void __stdcall CInGameIdler_Render(CInGameIdler* idler)",
+   "no_signature": null,
+   "comment": "**The in-game screen draws a frame.** Called once, at the end of CInGameIdler::Update (VA 0x656756); in no virtual table. 0x256E10 to the `ret 4` at rva 0x258EBD (the bare `ret` at rva 0x258978 is a catch funclet's). Makes its own clock at +0x1934 on first use (g_random_object slot 1, started); **g_RenderIdleSeconds = that clock now less g_RenderEndTime**, the seconds since the last frame's Present. In order, as far as read: BeginScene, Clear(0, NULL, TARGET|ZBUFFER|STENCIL, 0xFF808080, 1.0, 0), MapGraphics_DrawScene, VA 0x8482F0 on +0x1DDC (another effect's meshes, not read; it sets ZWRITEENABLE 0 and ZENABLE 0 and no blend state), then **the hierarchy lines** (VA 0x657061..0x657152) where all hold: hierarchy_lines (+0x1DE0) exists, render_hierarchy (settings +0xE8) is set, alwaysCounters (settings +0xF9) is set or the map camera's height (+0x1C80, MapCamera +0x348) is strictly above counter_distance (settings +0xFC), the height is strictly under 500.0, and the lines' +0x14 is set; then **phase (+0x18) += g_RenderIdleSeconds where that is above 0.2, else the float 0.2**, less 100 once strictly above 100, and HierarchyLines_Draw(map camera +0x1938, lines +0x1C, phase); then the unit layers (VA 0x641950), FILLMODE SOLID, further draws not read, EndScene, Present (VA 0xA73B80), and g_RenderEndTime = the clock. Under the layer-mask bit settings +0xEC & 0x2000000 it shows four of its timings x 10000. The name is ours, after CFrontEnd_Render. See reversing/findings/FINDINGS-hierarchy.md, section 7.\n\n**The notices, read 2026-11-25** (VA 0x658BAF..0x658E83, drawn after everything else of the frame and before the device's slot 42 and Present, and only where this frame drew a scene - the local at [ebp-0x35], set at VA 0x6572F4): each is GetText of its key, rendered with the settings' sixteen bytes at +0x6C, and handed to CGraphics::DrawLoadingText(graphics +0x178C, text, 0, 0) - not a full frame. **AUTOSAVING while autosave_delayed (+0xAB1) is set** (VA 0x658BB8), which CInGameIdler::AutosaveWrite sets on the frame it finds the request and clears with the request as it writes on the next: so it is in exactly the one frame that is presented before the write, and stands on the screen for as long as the write takes. **SCREENSHOT_TAKEN** where screenshot_taken (+0x1D87) is set this frame - the counter g_ScreenshotNoticeFrames is then 15 - or the counter is not nought; the counter is decremented each frame it is drawn, so it shows for 15 frames, the frame of the screenshot the first. **MAP_SAVED** the same with map_saved (+0x1D89) and g_MapSavedNoticeFrames. Both bytes are cleared at VA 0x658E89 and 0x658E8F on every frame, drawn or not. See reversing/findings/FINDINGS-loadingscreen.md, section 3.3.",
+   "confidence": "inferred",
+   "source": "reversing/findings/FINDINGS-hierarchy.md",
+   "revises": "comment only: the three notices at the frame's end and when each is drawn",
+   "evidence": "Disassembled VA 0x658BAC to 0x658E95 whole. The string AUTOSAVING (VA 0x15CE10C) has one reference in code, VA 0x658BC6, behind `cmp byte [edi+0xAB1], bl; je`. A displacement scan for 0xAB1 finds five accesses: the two compares and the set in AutosaveWrite, this compare, and SetAutosaveRequested. Wrong if another path draws the text, which a second reference to the string would show."
+  },
+  {
+   "rva": "0x24FF80",
+   "kind": "function",
+   "name": "CInGameIdler::AutosaveWrite",
+   "signature": "void __stdcall CInGameIdler::AutosaveWrite(CInGameIdler* idler)",
+   "no_signature": null,
+   "comment": "Writes the autosave when idler +0xAB0 is set, after one frame of delay; builds the file name from debug_saves. **The idler is a stack argument, not ecx** (`mov esi,[ebp+8]`), matching the neighbouring AutosaveCheck (0x261D20), which is recorded the same way. `ret 4`, no return value: on the first frame it just sets +0xAB1 and leaves. Not a virtual, and called from exactly one place, 0x255E28 in CInGameIdler::Update. **Why it waits a frame** (read 2026-11-25): the frame between is the one CInGameIdler_Render draws AUTOSAVING into, at VA 0x658BB8 on autosave_delayed; the write then holds that frame on the screen. Before writing it asks slot 18 (GetSession) and returns, writing nothing and leaving both bytes as they are, where the session's byte +0x34 is nought (VA 0x64FFED..0x64FFF9; what that byte is was not read) - and since AutosaveCheck clears only autosave_requested, autosave_delayed would then stay set and the notice stay up. Both bytes are cleared as one word at VA 0x650005. See reversing/findings/FINDINGS-loadingscreen.md, section 3.3.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-autosave.md:19",
+   "revises": "comment only: what the frame of delay is for, and the session gate before the write",
+   "evidence": "Disassembled VA 0x64FF80 to 0x65001B: `cmp [esi+0xAB1], bl; jne` past `mov byte [esi+0xAB1], 1` and the return; then the virtual call at +0x48 and `cmp byte [eax+0x34], bl; je` to the function's end; then `mov word [esi+0xAB0], bx`. Wrong if the word write is not reached on the writing path."
+  },
+  {
+   "rva": "0x17EA488",
+   "kind": "global",
+   "name": "g_ScreenshotNoticeFrames",
+   "signature": null,
+   "no_signature": "data",
+   "comment": "Int: how many more frames CInGameIdler_Render draws the notice SCREENSHOT_TAKEN. Set to 14 on the frame the idler's byte is found set - 15 less the frame being drawn - and decremented on each frame drawn after, to nought. Two references each, both in CInGameIdler_Render. The name is ours. See reversing/findings/FINDINGS-loadingscreen.md, section 3.3.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-loadingscreen.md",
+   "evidence": "findRefs.py --address finds two references to each in code, the read and the write-back around `dec eax` (VA 0x658C8F/0x658CA7 and 0x658D6D/0x658D88). Wrong if something else writes them, which a third reference would show."
+  },
+  {
+   "rva": "0x17EA48C",
+   "kind": "global",
+   "name": "g_MapSavedNoticeFrames",
+   "signature": null,
+   "no_signature": "data",
+   "comment": "Int: how many more frames CInGameIdler_Render draws the notice MAP_SAVED. Set to 14 on the frame the idler's byte is found set - 15 less the frame being drawn - and decremented on each frame drawn after, to nought. Two references each, both in CInGameIdler_Render. The name is ours. See reversing/findings/FINDINGS-loadingscreen.md, section 3.3.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-loadingscreen.md",
+   "evidence": "findRefs.py --address finds two references to each in code, the read and the write-back around `dec eax` (VA 0x658C8F/0x658CA7 and 0x658D6D/0x658D88). Wrong if something else writes them, which a third reference would show."
+  }
+ ],
+ "struct_fields": [
+  {
+   "struct": "CInGameIdler",
+   "offset": "0xAB1",
+   "name": "autosave_delayed",
+   "type": "uint8_t",
+   "comment": "the writer has spent its one frame of delay. **And it is what puts AUTOSAVING on the screen**: CInGameIdler_Render draws the notice on every frame this byte is set (VA 0x658BB8), which is the one frame between the request being found and the write. See reversing/findings/FINDINGS-loadingscreen.md, section 3.3.",
+   "source": "BiceLib/GameClasses/CInGameIdler.hpp:60",
+   "revises": "comment only: its reader in the render",
+   "evidence": "A scan of .text for the displacement finds every access listed in the comment and no other. Wrong if an access through a computed offset exists, which a scan cannot see."
+  },
+  {
+   "struct": "CInGameIdler",
+   "offset": "0x1D87",
+   "name": "screenshot_taken",
+   "type": "uint8_t",
+   "comment": "A screenshot was taken this frame: set to 1 at VA 0x64E9AE (the code around it not read), read by CInGameIdler_Render at VA 0x658C80 to start the 15 frames of the notice SCREENSHOT_TAKEN, and cleared there at VA 0x658E89 on every frame. Three accesses in the image.",
+   "source": "reversing/findings/FINDINGS-loadingscreen.md",
+   "evidence": "A scan of .text for the displacement finds every access listed in the comment and no other. Wrong if an access through a computed offset exists, which a scan cannot see."
+  },
+  {
+   "struct": "CInGameIdler",
+   "offset": "0x1D89",
+   "name": "map_saved",
+   "type": "uint8_t",
+   "comment": "The map was saved this frame: set to 1 at VA 0x64F7C5 (the code around it not read), read by CInGameIdler_Render at VA 0x658D5E to start the 15 frames of the notice MAP_SAVED, and cleared there at VA 0x658E8F on every frame. Three accesses in the image.",
+   "source": "reversing/findings/FINDINGS-loadingscreen.md",
+   "evidence": "A scan of .text for the displacement finds every access listed in the comment and no other. Wrong if an access through a computed offset exists, which a scan cannot see."
+  }
+ ]
+}

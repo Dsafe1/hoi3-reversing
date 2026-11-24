@@ -130,8 +130,29 @@ terrain textures and beach manager are built **under the LOAD_GFX line**, before
 
 `CInGameIdler_Render` draws AUTOSAVING, SCREENSHOT_TAKEN and MAP_SAVED, and `CFrontEnd_Render` SCREENSHOT_TAKEN, into the
 frame being rendered - centred on the screen in Loading_Font, no picture or strip: the zero box becomes (0, 0, width,
-height) with `DT_CENTER | DT_VCENTER`. When each is up was not read. The map editor's `CNudgeIdler` draws the raw
+height) with `DT_CENTER | DT_VCENTER`. The map editor's `CNudgeIdler` draws the raw
 `Nudge nudge... ` as a full frame (1,0).
+
+**When each is up in the game, read 2026-11-25** (`CInGameIdler_Render`, VA 0x658BAF to 0x658E83: the last thing drawn
+into a frame, after the interface and before Present, and only on a frame that drew a scene). Each is the localisation
+lookup of its key - no table of the install has any of the three, so each shows as its key - drawn through
+`CGraphics::DrawLoadingText` with both flags nought. **confirmed**, off the bytes:
+
+- **AUTOSAVING** on every frame the idler's `autosave_delayed` (+0xAB1) is set. `CInGameIdler::AutosaveWrite` sets
+  that byte on the frame it first finds an autosave requested, and returns; on the next frame it writes the file and
+  clears the request and the byte together. So the notice is in **exactly one frame, the one presented before the
+  write** - and since the write holds the game, that frame stands on the screen for as long as the write takes. That
+  is what the frame of delay in `FINDINGS-autosave.md` is for. One edge, read and not seen: the write is skipped,
+  both bytes left alone, while the session's byte +0x34 is nought (not read what it is), and the daily check clears
+  only the request - the notice would then stay up until an autosave is written.
+- **SCREENSHOT_TAKEN** for **15 frames**, the frame the screenshot is taken the first: the idler's byte +0x1D87, set
+  where the screenshot is taken (VA 0x64E9AE), makes the count 15 on that frame; the count, a global, is decremented
+  on each frame the notice is drawn, and the notice is drawn while it is not nought. By frames, so its time on the
+  screen hangs on the frame rate.
+- **MAP_SAVED** the same, on the byte +0x1D89 (set at VA 0x64F7C5) and a counter of its own.
+
+Both bytes are cleared at the end of every frame. More than one of the three may be up at once, drawn over each other
+in the one place. `CFrontEnd_Render`'s SCREENSHOT_TAKEN was not read again.
 
 ## 4. What else
 
@@ -191,7 +212,8 @@ Frontier: 0x44AFB0, 0x6B8CD0, 0x4417E0, 0x670D80, 0x670C50, 0x30D3E0, 0x240600, 
 14. **Loading a save** in the lobby shows no loading screen; the lobby's chat gets status lines. Hardcoded.
 15. **Back to the menu**: LOAD_GFX over the first picture, then the menu. Hardcoded.
 16. **In-game notices** - AUTOSAVING, SCREENSHOT_TAKEN, MAP_SAVED, and the menu's SCREENSHOT_TAKEN - in the same font,
-    centred on the screen, no picture or strip. Font and texts mod-able, placement hardcoded.
+    centred on the screen, no picture or strip. Font and texts mod-able, placement hardcoded. AUTOSAVING is up for the
+    one frame held while an autosave is written, the other two for 15 frames (section 3.3). Hardcoded.
 17. **Before the loading screen** the Paradox and intro Bink movies play in an outside player. Command lines hardcoded,
     files in `movies/`.
 18. **The title theme** starts before the first loading frame (master volume above 0) and plays through the startup load.

@@ -24,6 +24,11 @@ raises the flag** (**read**: the byte pattern for a `0xAB0` displacement appears
 times, and this is the only one that stores a 1). That makes it the choke point: set
 that byte and the game autosaves, clear it and it does not.
 
+**The frame between the two is the one the notice AUTOSAVING is drawn into** (read 2026-11-25):
+the writer's first frame only sets `+0xAB1`, the render of that frame draws the text while
+`+0xAB1` is set, and the writer's next frame writes the file with that frame still on the
+screen. `FINDINGS-loadingscreen.md`, section 3.3, has the reading.
+
 ## The decision, `0x261D20`
 
 One argument, the `CInGameIdler*`, pushed on the stack; `ret 4`.
