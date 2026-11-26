@@ -131,8 +131,30 @@ All five are called, in the same order, from exactly three places: `ReplanSubtre
 | `0x8BBB50` | 3339 | `(agent, opsArea)`, `ret 8` | clears `agent->+0xC0`/`+0xC4` and walks the ops area and its adjacencies. **It also calls the route builder `0x5A1A90` at `0x8BC5C5`** and `CCountry::GetActingCapitalLocation` at `0x8BC25D`, and touches `agent->+0x1BC`–`+0x1D4` and `+0x298`. `project.json`'s existing name `CAIUnit_RebuildFrontFromOpsArea` and its `inferred` mark still stand; the route call is new and suggests the name is about a *route* through the area, not a front line. Middle still unread. |
 | `0x8BC860` | 1276 | `(agent, opsArea)`, `ret 8` | clears **two** vectors, `+0xA0`/`+0xA4` and `+0xB0`/`+0xB4`, then walks the ops area's adjacencies and pushes onto `+0xA0` the outside neighbours the country **may enter** — `IsSameSide`, or access (`status +0x58`) and not an enemy — deduplicated three ways. Named `CAIUnit::RebuildAreaNeighbourProvinces`, *likely*; the middle (`0x8BC9DD`–`0x8BCC50`), which presumably fills `+0xB0` with the hostile half, is unread. |
 | `0x8BCD60` | 1293 | `(this@ECX, opsArea)`, `ret 4` | resets the 0x3C-byte container at `+0x30C` (`0x8DCFC0`) and the one at `+0x2FC` (`0x481C80`), then for each ops-area province whose `+0x48` equals its own id looks it up in the map at `+0x30C` (`0x8DCF30` is that map's `operator[]`) and allocates a 0x1C-byte record where the slot is empty. `CAIUnit::RebuildOpsAreaProvinceRecords`, *inferred*. |
-| `0x8BDF30` | 652 | `(agent)`, `ret 4`, returns `agent->+0x364` | **read end to end.** Zeroes `+0x364`, `+0x365`, `+0x366`; sets `+0x366` per ops-area province unless all of (`gamestate +0xD0C` zero, province not ours, `owner->+0x2C` set); sets `+0x364`/`+0x365` together (as the word `0x101`) when any adjacent province's controller is one we are at war with, and `+0x365` alone when `CAIStrategy::IsWarCandidate` accepts it. `CAIUnit::ClassifyOpsAreaFrontier`, *confirmed*. |
+| `0x8BDF30` | 652 | `(agent)`, `ret 4`, returns `agent->+0x364` | **read end to end.** Zeroes `+0x364`, `+0x365`, `+0x366`; sets `+0x366` per ops-area province unless all of (`gamestate +0xD0C` zero, province not ours, `owner->+0x2C` set); sets `+0x364`/`+0x365` together (as the word `0x101`) when any adjacent province's controller is another country and **our enemy - at war with us, the rebels, or in an undeclared war covering that province** (corrected 2026-11-26, below), and `+0x365` alone when `CAIStrategy::IsWarCandidate` accepts it. `CAIUnit::ClassifyOpsAreaFrontier`, *confirmed*. |
 | `0x8BD270` | 2632 | `(agent)`, `ret 4` | returns at once unless the agent has a unit and ≥1 ops-area province; computes `(m % n) / (float)n` where `n` is the ops-area size and `m` the element count of `+0x12C`/`+0x130`; zeroes the floats `+0x34C` and `+0x350`; resets the containers at `+0x2D0` and `+0x2C0`. Further in it averages `CCountry +0xCC` over a list of tags and compares against 150 and 50 — both `(int)floorf(N.5f)` statics, trap 8 case 3. `CAIUnit::ApportionOpsArea`, *inferred*; the middle is the one genuinely unread body of the five. |
+
+**Corrected 2026-11-26: the at-war word is written on the whole enemy cascade, not on a declared war alone.** The `0x8BDF30` row
+said "one we are at war with" until then, and `project.json`'s entry the same. The listing, VA `0x8BE0B5` to `0x8BE11D`:
+
+    0x8BE0B5  mov eax,[esi+0x338]          the neighbour's controller, its id
+    0x8BE0BB  cmp eax,[edi+0xCA8]          ours?  je 0x8BE12A, the war-candidate test
+    0x8BE0C3  mov ecx,[edi+0xE28]          our diplomacy status towards it
+    0x8BE0CC  cmp dword [eax+0x20],0       at war?            jne 0x8BE11A
+    0x8BE0D2  cmp byte [esi+0x334],'R' ... the controller REB? je  0x8BE11A
+    0x8BE0ED  cmp byte [edi+0xCA4],'R' ... are we REB?        je  0x8BE11A
+    0x8BE108  mov eax,[eax+0x24]           an undeclared war?  none: 0x8BE12A
+    0x8BE111  call 0x4763A0                does it cover the neighbour?  no: 0x8BE12A
+    0x8BE11A  mov word [agent+0x364],0x101
+
+It is `CCountry::IsEnemy` inlined, which `FINDINGS-invasion.md` had already said of this function when it listed the
+cascade's copies; the two write-ups disagreed and nobody had set them side by side. The gates before it are the edge's
+kind (`3`, impassable, skipped) and the neighbour's template being land (`+0x22`) and simulated (`+0x13D`).
+
+**What hangs on it** (`confirmed` on the listing; the consequence *observed* in OpenHOI3, which was built from the old
+sentence): `CAIUnit_ManageLandUnits` does nothing for an agent whose frontier is not at war, so with a declared war
+alone a country at peace would bring its divisions beside a province the rebels hold and never send one in. The
+rebels' arm of the cascade is what makes a rising a frontier at war.
 
 ### What makes the AI replan rather than keep a plan
 
