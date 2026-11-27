@@ -561,6 +561,13 @@ save's own key, `slider_locks`; nothing used the old name.*
    the production screen or in the save loaded, espionage follows reinforcement, diplomacy supply,
    officers production; and a lock set on the technology screen lasts only as long as that screen's
    slider objects, never mirrored or saved. A fault of the original, by the look of it.
+   **Narrowed by a check in the running game, 2026-11-27** (the maintainer's): a lock set on the production
+   screen in play does **not** show on the technology screen - "it does not happen there". That agrees with
+   the read being in `CTechnologyView::Build` alone, and the screen being built as a game is entered and when
+   the played country changes (point 6), not when it is opened: the entries it reads are then a new game's
+   noughts or a loaded save's. So "where upgrade was last locked on the production screen" above holds only
+   through a save and a load, or a change of the played country; that case is still the reading's and was not
+   seen. Only the result of the check is recorded here.
 8. **The balancing does not read the mirror**: the round that shares out what is left asks each knob
    whether it is disabled (`CEconomySlider::IsDisabled`) and skips locked sliders; the mirror only carries
    the lock across a rebuild. `confirmed`. A locked slider is still set from its share when the screen is
