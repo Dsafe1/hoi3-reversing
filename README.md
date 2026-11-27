@@ -1,27 +1,47 @@
-# Reversing scratchpad
+# hoi3-reversing: the fact base
 
-Scripts for working out what the game keeps where, when nothing we already have
-exposes it. Everything here reads the running game and writes nothing to it.
+What is known about `hoi3_tfh.exe`, the 32-bit build of Hearts of Iron 3: Their Finest Hour -
+8243 named addresses, 747 structures and 254 write-ups as of 2026-11-27, read out of the
+executable and checked against it. It began as a scratchpad of scripts for working out what the
+game keeps where, inside the BiceLib project, and has been a repository of its own since
+2026-10-07.
+
+**Two projects read it.** BiceLib, the DLL the BlackICE mod loads into the running game, takes
+offsets and prose both; OpenHOI3, a reimplementation of the engine, takes the prose alone and
+never an address. `CLAUDE.md` has the rules that follow from that, and the steps a reading goes
+through before it counts as recorded.
+
+**Most of the work is static**: a claim is checked by reading the bytes of the executable. The
+scripts below that read a running game write nothing to it.
+
+This file is how the addresses were found, the tooling that finds more, and the folder layout.
 
 ## The layout
 
-Five folders and five documents, and the split is worth knowing before looking for anything:
+Five folders and six documents, and the split is worth knowing before looking for anything:
 
 | | |
 | --- | --- |
-| `findings/` | the 95 `FINDINGS-*.md` write-ups - the long form of everything that has been read |
-| `scripts/` | the toolkit, 45 scripts. **Commands are run from this repository's root**, so they read `python scripts/image.py` |
+| `findings/` | the 254 `FINDINGS-*.md` write-ups - the long form of everything that has been read |
+| `scripts/` | the toolkit, 47 scripts. **Commands are run from this repository's root**, so they read `python scripts/image.py` |
 | `ghidra/` | the Ghidra side: `project.json`, the build and merge scripts, the headless java |
 | `fragments/` | the parallel-agent staging area - `incoming/`, `merged/`, and the contract in its README |
-| `probes/` | one-off probe scripts from a live session, kept for the record |
+| `probes/` | probe scripts from live sessions, kept for the record |
 | `WAVE.md` | the next wave, planned and not yet launched - one wave at a time, and its result goes to `CANDIDATES.md` |
 | `CLASSES.md` `CANDIDATES.md` `TRAPS.md` `PROGRESS.md` | the record, the queue, the traps, the generated scoreboard |
+| `CLAUDE.md` | the working rules: the two readers, the pipeline, and what every reading owes the record |
+
+**The other repositories are found, not configured.** `python scripts/roots.py` prints where it
+found this one, BiceLib, the mod, the game's install and OpenHOI3, each by a marker; `$HOI3_<NAME>`
+or a `roots.json` (`roots.example.json` is the template) overrides any of them.
 
 **`python scripts/checkrefs.py` checks that every reference that *is* a path still resolves** -
-across the whole repository, including the C++ headers and the repo's own `docs/`. It exits 1 on a
-failure, so it can gate a commit. Run it after moving anything: a broken markdown reference never
-announces itself, which is the whole reason it exists. `--tree` restricts it to this folder,
-`--list` prints each reference and where it resolved.
+in this repository's prose and its `project.json`, in BiceLib's `GameClasses` headers, in the mod's
+`docs/` and in the findings citations OpenHOI3 writes. It exits 1 on a failure, so it can gate a
+commit. Run it after moving anything: a broken markdown reference never announces itself, which is
+the whole reason it exists. `--tree` restricts it to this repository, `--list` prints each
+reference and where it resolved. **`python scripts/checkindex.py` is its other half**: whether
+every write-up in `findings/` is listed in the index at the end of `CANDIDATES.md`.
 
 **A name without a folder is a name, not a path.** Through all of this, prose cites documents and
 scripts the way someone standing in this repository's root would - `` `CLASSES.md` ``, `` `project.json` ``,
@@ -34,10 +54,11 @@ made the writing worse to settle something one table settles.
 different names here: the first is prose a person reads, the second is JSON an agent writes and
 `mergeFindings.py` lands. They were one name until 2026-10-02 and it was confusing.
 
-**What has been worked out is in `CLASSES.md`** - every class, its vftable, the fields
-identified on it and how far each one can be trusted. This folder is the workings;
-that file is the record. `findings/FINDINGS-combat.md` is the long form for the combat classes,
-which are the ones that have had the most attention.
+**What has been worked out is in `ghidra/project.json` and `CLASSES.md`** - the first every
+named address, structure and field, which Ghidra and BiceLib's headers are built from; the second
+the prose account of each class, its vftable, the fields identified on it and how far each one
+can be trusted. `findings/FINDINGS-combat.md` is the long form for the combat classes, which were
+the first to be read.
 
 **`CANDIDATES.md` is the work queue** - what is worth reading next and why, with an anchor in
 the executable for each one so nobody has to find it twice. `PROGRESS.md` beside it is the
@@ -47,10 +68,14 @@ generated scoreboard: every class and how far it has been read.
 behind the Lua API and its signature, recovered from the executable. Its README says how
 to run it and how to add to it.
 
+## Where it started: the combat classes
+
+*This section and the workflow further down are the worked example the tooling was built on,
+in September 2026. They are kept for the method; what is known about these classes today is in
+`CLASSES.md` and `findings/FINDINGS-combat.md`.*
+
 The first job was the Combat Reports page: combats, wins, losses, kills and losses over
 the last day, week, month, half year and year, split into land, air and naval.
-
-## What is already known
 
 The RTTI export (`ghidra/hoi3_tfh-classes.json`, which lived in OpenHOI3's
 `docs` folder until 2026-10-07) names every class the game's own
@@ -67,16 +92,17 @@ The classes that look like the answer:
 | `CCombat`, `CLandCombat`, `CAirCombat`, `CNavalCombat` | one combat, and the three kinds separated by class rather than by a field |
 | `CCombatant` and its subclasses | the two sides of a combat |
 
-`../../../../mem/classes/` already has partial notes on `CCombat`, `CCombatant`, `CCombatManager`
-and `CCombatHistory` - useful starting points, but not to be trusted without checking.
-`CCombatHistory.country_array_ptr = 0x48` in particular is a guess worth verifying
-before anything is built on it.
+`mem`, the older memory map kept in the mod's repository under `DaveStuff`, already had partial
+notes on `CCombat`, `CCombatant`, `CCombatManager` and `CCombatHistory` in its `classes` folder -
+useful starting points, but not to be trusted without checking.
+`CCombatHistory.country_array_ptr = 0x48` in particular was a guess worth verifying
+before anything was built on it.
 
-### Two names in `../../../../mem` are wrong
+### Two names in `mem` are wrong
 
 Checking those notes against RTTI, before touching the game at all:
 
-| `../../../../mem` says | RTTI says | |
+| `mem` says | RTTI says | |
 | --- | --- | --- |
 | `CCombat` vftable `0x11C4EE4` | **`CLandCombat`** | `CCombat`'s own are `0x11C4D14` and `0x11C4D64` |
 | `CCombatant` vftable `0x11C4DFC` | **`CLandCombatant`** | |
@@ -277,10 +303,17 @@ reads the reasoning.
 
 ## Where findings go
 
-**`CLASSES.md`**, in this folder - a class, its vftable, its known fields, and a mark on
+**Into `ghidra/project.json`, in the same session, every time** - a function read, a field
+identified, a constant pinned down. One fragment in `fragments/incoming/`, landed by
+`ghidra/mergeFindings.py`, which is the only thing that writes the record; then
+`ghidra/buildFindings.py`, `scripts/checkSignatures.py`, `scripts/progress.py` and the headless
+apply. The reasoning goes in a `findings/FINDINGS-*.md` write-up, which is not finished until the
+index at the end of `CANDIDATES.md` lists it. `CLAUDE.md` has the steps in order, and
+`ghidra/README.md` the apply.
+
+**`CLASSES.md`** is the prose beside it - a class, its vftable, its known fields, and a mark on
 each saying whether it was read out of the code, watched in a game, or only ever copied
-from `../../../../mem`. Anything worked out here belongs there, with that mark;
-a fact whose provenance is lost is a fact nobody can check later.
+from `mem`. A fact whose provenance is lost is a fact nobody can check later.
 
 Where a class is read by the overlay, the code is the authority for the offsets and
 `CLASSES.md` names the file rather than copying the table, so the two cannot drift.
@@ -298,6 +331,11 @@ That code goes in a module of its own in the style of `BiceLib/GameState/OobFile
 - Offsets are only good for this build of `hoi3_tfh.exe`, like everything else here.
 
 ## Where to look next
+
+*What follows is the state of late September 2026, kept for the method it describes: how a
+loader is read, and the traps in fitting a key to an offset. The figures in it are of that time.
+What is worth reading next today is in `CANDIDATES.md`, the wave in preparation in `WAVE.md`,
+and the scoreboard in `PROGRESS.md`.*
 
 **The loaders are done.** Every one of the game's 266 has had its grammar read out of its
 switch; they are in `findings/FINDINGS-definitions.md`, the two big ones in `findings/FINDINGS-script.md`,
