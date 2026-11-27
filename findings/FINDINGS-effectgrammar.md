@@ -112,8 +112,11 @@ a block, so it becomes a `CContextEffect` keyed on the `limit` token, which neve
 contents never run, **and the effects beside it run unconditionally**. BlackICE has 43
 `<province> = { limit ... }` and 20 `<TAG> = { limit ... }`, e.g.
 `events/OperationBritanniaRising.txt` 682, `1389 = { limit = { has_global_flag = ... } ...
-naval_base = 10 }`, which builds the base whatever the flag. The steps `confirmed`, the outcome
-`inferred`. The base game has none: its `limit`s outside the iterating keys are all under region
+naval_base = 10 }`, which builds the base whatever the flag. The steps `confirmed` from the bytes; the outcome
+was `inferred` from them until **2026-11-27, when the maintainer tried it in the running game and found it so**:
+the effects beside a `limit` in a scope run, its conditions never asked. `confirmed` since - his test, of which
+only the result is recorded here. No country is tagged `LIM` in the base game or BlackICE, which the scope's
+three-letter tag lookup would otherwise take the key for. The base game has none: its `limit`s outside the iterating keys are all under region
 names, which take `limit`.
 
 ## 4. Every effect keyword
