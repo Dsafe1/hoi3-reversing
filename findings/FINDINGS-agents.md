@@ -1054,6 +1054,32 @@ provinces, and **covered** if one of our land units with no children stands ther
 the count of `+0x12C`) - 1.0 with nothing exposed, 0.0 with no list, no unit or an empty `+0x12C`. Its one reader is
 `UpdateUnitStances` (VA `0x891AE3`, section D.2).
 
+**Read whole on the listing 2026-11-28, for OpenHOI3's stance 0** - three corrections to the paragraph above and one
+addition:
+
+- **The hold positions' builder** (`0x8BCD60`-`0x8BD260`). A depot is made a record weighted 100.0 only where the map
+  (`+0x30C`) holds none for it yet (`0x8BCE1A`); **a depot already a position goes on through the ordinary path**
+  (`0x8BCE1C jne 0x8BCEA9`). On that path, over the edges not of kind 3 to a land (`+0x22`), simulated (`+0x13D`)
+  province: an enemy (`0x42F210`) across kind 1 or 2 counts a crossing; a friendly holder (not empty, not REB,
+  `IsSameSide` or `+0xE28[id]+0x58` and not `IsEnemyTag`) counts, and is **kept where outside the area, the last such**,
+  or where inside only while nothing is kept (`0x8BD073`), so the first inside. The mark for the `+10` is **set whenever
+  a neighbour is kept across kind 1 or 2, inside or outside, and never cleared** (`0x8BD09D` is its only write but the
+  zeroing at `0x8BCEDE`). Then, outside = friendly - inside: more than 1, or nothing kept, the province itself; 0 with
+  one kept, **the kept one inside**; exactly 1, the outside one where `10 x fort(it) + 10 x mark > 10 x (fort(p) +
+  crossings)` (`0x8BD124 jg`), else p. A record weighted 50.0 is made for the position only where the map holds none.
+- **The callers' test.** Of the four (`SetArea` `0x8BB98F`, `SetOpsAreaAndReplan` `0x8C05D0`, `ReplanSubtree`
+  `0x8DCA90`, each on `unit +0x208`), **`SetPlanStance` tests its own argument, the stance asked** (`0x8C382F cmp
+  [ebp+8], 0`), and passes the ops area `+0x90`; the scores after it read the plan's stance as it stands.
+- **The coverage's covered test** takes a land unit (slot 15) of **any country on our side** - owner (`CUnit +0x124`)
+  not empty or REB, `IsSameSide`, or `+0xE28[id]+0x58` and not `IsEnemyTag` - with no children (`+0x1EC <= 0`); not
+  ours alone. Exposure skips edges of kind 3. And **1.0 with nothing exposed is answered before `+0x12C` is asked**
+  (`0x8DCD2F`), so a plan with no committed division and nothing exposed is covered whole; 0.0 only where something is
+  exposed and `+0x12C` is empty (`0x8DCD60`).
+- **`CAIUnit::PositionLandUnits` hands the switched list to the split as well as the line**: `[ebp-0x18]` goes to
+  `CAIUnit_SplitGarrisonAndLine` (`0x8CC5AA`), its count gates the line (`0x8CC5C5`), and the pair to
+  `CAIUnit_FillLinePositions`, whose share divides a record's weight by `+0x34C` - the scored list's sum, which the hold
+  records do not make.
+
 ### E.5 The axis (`UpdatePlanAxis`, `0x4C3330`)
 
 Only one plan has a `path`: Italy's *Cdo. Sup. Africa* in `_01_04_12`, at stance 4 with ten objectives - 9807, 9846, 9887,
