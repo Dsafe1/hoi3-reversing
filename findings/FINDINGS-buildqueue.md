@@ -438,6 +438,17 @@ from the line's `+0x48/+0x4C`. A line starts with the null tag
 the block is read, so a file with no `country` key takes the country the `load_oob` runs
 for, and a `country` key overrides it for the brigades that follow it.
 
+**And the line is that country's in all else** (read 2026-11-28, `listing`). The key is `CConstruction::LoadKey`'s,
+writing the line's `+0x48`/`+0x4C`, and **`RecalculateCost` (slot 14) takes its country from there** - `mov eax,
+[ebx+0x4C]` into the country database at `0x485337` - as does **`CMilitaryConstruction::Deliver` (slot 9)**: the
+`REB` test on `+0x48` and `countries[+0x4C]` at `0x484A81`..`0x484A9B`, the country every later step of the delivery
+uses (owned provinces, practical, deployments, names). So a line naming another country is priced at its levels and
+finished for it, the unit among its deployments, while it sits on - and is paid for by - the queue it was put on
+(`CDistributeProduction` walks each country's own queue). `CBuildingConstruction::Deliver` (`+0x48/+0x4C`) and
+`CConvoyConstruction::Deliver` (`+0x4C`) read it too (their records); their slot 14 was not read. **Every line of the
+base game's, Their Finest Hour's and BlackICE's order of battle files has the key** (surveyed 2026-11-28);
+`USA_TheTideHasTurned.txt` names `ENG` on five carrier air groups.
+
 *Measured*, the positive control: a BlackICE savegame of 22 January 1945 has three Soviet
 `armor_brigade` lines queued by `history/units/SOV/Tank_Corps_1_1943_Feb_build.txt` with
 `historical_model = 5`. Each line's model list in the save is **`6 1 1`** - three levels,
