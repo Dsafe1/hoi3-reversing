@@ -555,6 +555,30 @@ C is the agent's country and R the area. All divisions are C integer divisions, 
 
 **To compute it from a save**: areas are flood-filled per controller over infrastructure > 1 level (`FINDINGS-supplynetwork.md` section 2); `+0xC0` comes from the plan's `ops_area` and the country's front-worthy set; units, locations, brigades, buildings, VP, factions (first member) and capitals are all in the save; `GetPower` as in C.5.
 
+### C.2b The human's delegated AI, everywhere it differs (read 2026-11-28)
+
+*Read for OpenHOI3's missing-feature worklist, item 33, on the listing. VAs.* The branches below are taken only where
+the agent's owner AI has `runs_units` (`CEU3AI +0x2C`) clear, or where `CCurrentGameState +0xC34` names the country -
+both the played country.
+
+- **The need's list A** (C.2 step 2): in the objectives loop, an objective whose province's area is not R adds that
+  area to list A where the area is real and lists R among its neighbours (`COwnerArea +0x34`), each area once, in the
+  objectives' order (`0x8B8620`-`0x8B86B4`, the flag read off `agent +0x60` at `0x8B8627`). In step 3 a front
+  province whose controller is not `IsFrontWorthyEnemy` counts where its area is on list A (`0x8B8A60`, `0x8B8B0A`), is
+  **never halved**, sets anyFront, and is weighed by `IsWarCandidate` as any other.
+- **The garrisons' candidates** (A, `CAIUnit_FillGarrisons`): for the player (`0x8CAE71`), every unit of
+  `CCountry +0xBAC` at `oob_level` 4 with no agent anywhere up its chain - `+0x198`, then each superior's up `+0x1E0`
+  (`0x8CAEA6`-`0x8CAED9`) - is pushed after the garrison vector. The share each target wants is still the vector's count.
+- **The attack** (B, `CAIUnit_ManageLandUnits`): in the launch (`0x8D7A4A`) and the cancel after it (`0x8D7B32`), an
+  attacker with no agent up its chain is passed over. A scan of the whole function (`0x8D57F0`-`0x8D7F7E`) for `+0x2C`
+  and `+0xC34` finds these two and no other, so **the target scoring has no played branch**.
+- **The sealift** (F, step 4 of `AssignAreaTargetsAndSealift`): for the player, each plan objective carrying the
+  theatre's stamp counts one for its area (`0x8C46FD`-`0x8C473B`); after the have counts (`CountDivisionsInArea`,
+  `0x8C4A14`), with L the theatre's largest area and d the other areas' counts less L's, while `d > have[L] - need[L]` and
+  `need[L] > 1`, `need[L]` drops by one (`0x8C4ABC`-`0x8C4B88`).
+- **Not read here**: the played arm of the force planner (`0x8B60F0`, section 3 of `FINDINGS-forceneeds.md`), which
+  takes `+0x36C` and `+0x370`.
+
 ### C.3 `CAIUnit_ProvinceHoldValue` (`0x4B9710`, `ret 8`, float in XMM0)
 
 The province arrives in ECX; the agent and the flag on the stack. C is the agent's country.
