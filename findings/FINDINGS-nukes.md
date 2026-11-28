@@ -112,6 +112,13 @@ Reached only when the unit stands in the target province with no battle, no bomb
             pending_organisation_damage (+0xAC) += 10000000
     CUnit::SettleCombatDamage(unit, ..., 0)      ; the same routine a battle uses; arg 0, no war ledger
 
+**The units a fleet or an air unit carries are hit through it** (2026-11-28): `SettleCombatDamage`'s transport branch
+does not ask its third argument, which gates only the strategic warfare tally, so each brigade aboard is given its
+share of what the carrier's `transport = yes` ships took - an n-th of their 67% to 100% and of their 10,000,000
+organisation - and takes a hundredth of it, all its organisation with it (`FINDINGS-transport.md`, A.5). *Inferred*: a unit
+boarded in port keeps its location (`FINDINGS-transport.md`, A.1), so it is still on the province's list and takes
+its own hit besides - not read whether boarding takes it off the list.
+
 `670` is `(int)floor(670.5f)` from the float at `0x160AAF0`; 1000, 3000 and 10,000,000 are all **hard-coded**. `R x 1000 / 3000` is R / 3, so the strength factor runs 670 to 1003 thousandths of the maximum; the one above 1000 is a rounding effect and is capped when the damage is spent. `TakeDamage` shares the land unit's organisation in equal parts of `1000/n` (truncated per brigade, n brigades).
 
 **What this means after settlement** (`CSubUnit::SettleDamage`, rva 0x1ABA60, `confirmed`). For a brigade (slot 9) or a wing (slot 11) both pending figures are first multiplied by `g_CombatModifierFloor` (10) / 1000, that is **divided by 100**; ships are taken whole; and each figure is capped at what the sub unit has. So:

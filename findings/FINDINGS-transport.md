@@ -166,7 +166,32 @@ no battle. A fleet whose passenger is moving or fighting is found without a sigh
 Passengers are hit only through the transports. `CUnit::SettleCombatDamage` (rva 0x1C3820) takes the notes the fleet's
 `is_transport` ships took this round and lays them on every passenger brigade - organisation `notes x 1000 / (N x
 2000)`, strength `notes x 1000 / (N x 1000)`, N the total number of brigades aboard - settled at once, with no shatter
-test for the passengers. Ships under 0.1 strength are then removed, the fleet's capability falls, and
+test for the passengers.
+
+**Corrected 2026-11-28, read off the listing** - "settled at once" was read as "taken off whole", and it is not:
+
+    first loop, over the carrier's own sub units (0x5C3860): where definition +0x30 (is_transport - the unit file's
+        `transport = yes`) is set, orgNotes += +0xAC and strNotes += +0xA8, read BEFORE that sub unit's SettleDamage
+    then, where orgNotes > 0 or strNotes > 0 (0x5C3A85), and N = CUnitList::GetTotalNumOfRegiments(carrying +0x2E4) > 0:
+        for each carried unit, each of its brigades (+0x38):
+            brigade +0xAC += orgNotes * 1000 / (N * 2000)      ; the ORGANISATION notes - not the strength's
+            brigade +0xA8 += strNotes * 1000 / (N * 1000)
+            if the third argument (the combat) is not null:  GameStrategicWarfare_OnSettleCombatDamage
+            CSubUnit::SettleDamage(brigade)                  ; 0x5C3CB7
+
+So the shares are **notes**, and `SettleDamage` takes a brigade's notes **divided by a hundred** (its slot 9, true for
+`CRegiment` - `0x692590` is `mov al, 1` - and false for `CShip` and `CWing`), capped at what it has. A transport's 30
+points of damage cost each brigade of a three-brigade division a tenth of a point of strength, not ten. The routine has
+**two arms of the same shape**, chosen by the unit's kind (`vtable.py CNavy CAir CArmy`): slot 17, true for `CAir`
+alone, takes the air unit's arm (0x5C3A97, its carried list through slot 13); else slot 16, true for `CNavy` alone,
+takes the fleet's (0x5C3CD4, through slot 11, the same arithmetic at 0x5C3D48 to 0x5C3EF6); a land unit takes neither.
+The addresses in the sketch above are the air arm's; the fleet's are the same steps. The air arm needs a wing of a type
+with `transport = yes`, and neither Their Finest Hour nor BlackICE has one (`transport_plane` has only
+`transport_capability`). **The third argument gates only
+the strategic warfare tally** (0x5C3C0B, 0x5C3E4A); the passengers' damage is laid with or without it. Its callers are
+`CCombatant::ApplyLosses` twice - every kind of battle's settling, a bombing's included - and `CNukeMission::IsActive`,
+which passes nought: **a nuclear bomb on a fleet in port lays its transports' damage on what they carry** too
+(`FINDINGS-nukes.md`, section 4). Ships under 0.1 strength are then removed, the fleet's capability falls, and
 `CheckTransportOverload` destroys brigades at sea until the load fits again. **A fleet sunk whole loses every
 passenger's brigades this way**, and each emptied passenger is queued for removal. No message is raised.
 
