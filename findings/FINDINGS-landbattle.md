@@ -340,7 +340,23 @@ in list order: `combat->Begin()` (slot 13) where the byte `+0x29` is clear, then
 `CCombat::Tick` (`0x56EBE0`), for a land battle, in order:
 
 1. `CCombat::StampWars` (`0x56E890`): the war between each attacker country and each defender
-   country has its `action` date set to now.
+   country has its `action` date set to now. **listing** (2026-11-28): the attacker side's
+   (`[combat+0x10]`) list at `+0x54` of the countries still in the fight, crossed with the
+   defender side's (`[combat+0x14]+0x54`); for each pair `status = countryDB[attacker]->+0xE28[defender]`
+   (`CDiplomacyStatus`), `war = status+0x20`, and where it is not null `war+0xC = gamestate+0xBDC`,
+   the tick. **This is the refresher of a running war's `action` that the record had as not
+   found**, and it reaches every kind of battle: `CCombat::Tick` is slot 15 of `CCombat` and
+   `CLandCombat`, `CNavalCombat::Tick` (`0x57BA00`) and `CAirCombat::Tick` (`0x57BC50`) call it
+   first, and slot 15 of `CGroundBombing`, `CLandBombing` and `CNavalBombing` is
+   `CAirCombat::Tick` (`scripts/vtable.py`). The raid on a convoy calls the throwaway battle's
+   slot 15 five times (`FINDINGS-navalmissions.md`), so it stamps the raider's war with the
+   convoy's owner too. It is the only caller of `StampWars` (`findRefs.py --callers`: one, `0x56EC04`).
+   **Nothing found reads it but the save.** A linear sweep of `.text` for `[war+0xC]` used within
+   25 instructions of `war = [status+0x20]` loaded beside a `+0xE28` table read finds two uses, both
+   writes - this one and `CDeclareWarAction::Apply`'s (`0xA4356F`), the positive controls - and no
+   read; and no Lua method of `CWar` (`GetStartDate`, `GetCurrentRunningTimeInMonths`, `IsLimited`)
+   returns it. Not covered: a read through a war reached another way, as `CWar::SaveContents`
+   reaches it. *Inferred*: the date is kept for the save alone, perhaps for a use never written.
 2. **Tactics**, where either side has none or `duration % (TACTIC_SWAP_FREQUENCEY / 1000) == 0`:
    `CCombat::PickTactics` (`0x56E9B0`), section 5.
 3. `duration` (`+0x20`) is incremented.
