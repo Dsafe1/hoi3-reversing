@@ -311,8 +311,20 @@ are `GetBuildCostIC x GetBuildTime` for the country's technology at that instant
 `CConstructSingleUnitCommand::Execute` (`0x546E40 / 0x146E40`) does the same at
 `0x5471FC`, but **its flag is `byte [cmd+0x68]`, not `+0x80`**.
 
-That is the path history and at-start OOB use, and it explains why an at-start unit has no
-practical behind it.
+~~That is the path history and at-start OOB use, and it explains why an at-start unit has no
+practical behind it.~~ **Corrected 2026-11-28: nothing sets either byte.** An order of battle's
+`military_construction` goes through `CCountry::LoadKey` and `CCountry::EnqueueConstruction`, not this command
+(`FINDINGS-buildqueue.md`, section 10). The constructors' callers, read on the listing: `CConstructUnitCommand`'s
+eighteen (0x545760 - the four builder windows, the theatres screen's and the AI's two `BuildStep`s, the area
+step, `CLicenceTechnologyAction::Apply` (0xA3C541, `ebx` zeroed at 0xA3B5C7 and never written again) and Lua's
+`LuaConstruct_CConstructUnitCommand`) all pass **0** at `[ebp+0x1C]`, the argument stored at
+`+0x80` (0x54585F) - the division designer a local zeroed before its loop, its "as_reserves" checkbox going to
+`[ebp+0x18]`, the reserve at `+0x74` (the decompiler shows the two the other way round); the
+`CConstructSingleUnitCommand`'s one, the ship builder (0x809E51), passes a local zeroed at 0x809D34 at
+`[ebp+0x1C]`, stored at `+0x68` (0x546C8F). So **no unit is ever built at once**, and since the enqueue zeroes
+`location`, **the province a command carries is kept by no line** - the theatres screen and the AI pass one for
+nothing. *Not covered*: a command loaded from a save or a multiplayer stream with the byte set, which
+`LoadKey`'s keys do not include (no `build_now` key).
 
 ## The siblings
 
