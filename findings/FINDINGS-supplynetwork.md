@@ -286,6 +286,28 @@ history's call not followed). `on_encirclement` (`FINDINGS-eventfire.md`, 1.6) a
 in the daily pass, so a province taken into a pocket - counted at the change of controller - is past 1 by its
 day and fires nothing; only land cut off by others' gains does.
 
+**The farthest province's call, read again on the bytes 2026-11-28** [exe]: after the `qsort` (`0x682D18`)
+`RunDailyPass` reads element 0's `+0x4C`, stores it at `CCurrentGameState +0x58` (the pass's greatest distance),
+and where it is above `0x1F4` (500) stores 500 there instead and calls `CProvince::UpdateSupplyDepot` on that
+province (`0x682D3B`); then the daily province pass (`0x49EAB0`, later in `RunDailyPass`) gives every simulated
+province its own. **What decides whether the call shows**: `RebuildSupplyNetwork` starts a province's distance at
+100000 where it carries a label (`+0x48` non-zero) and at 0 where it carries none, so the province sorted first
+always carries one - and a label can be **stale**, since `PickDepot` writes the group's depot into its provinces'
+`+0x48` only where that depot is non-zero (`0x480E08`..`0x480E2E`: `test edi, edi; je` past the loop). So in a
+group whose depot has just become nought - a pocket's first day - one province carrying the old label can sort
+first, be given no depot and be counted, and be counted again in its own day: 2 that day, one ahead of its
+neighbours while it stays cut off, and `on_encirclement`'s exactly-1 test passed over for it. Where the first carries
+a label of a depot it still has, the call gives it that depot and its count stays 0. *Inferred* from the two reads
+above, not watched in a game. No script of Their Finest Hour's or BlackICE's reads `out_of_supply_days`.
+
+**No message is raised for a province's first day out of supply** (2026-11-28) [exe]: `CProvince::UpdateSupplyDepot`
+(`0x4A70C0`) calls `CCountryTag::GetCountry`, `CCountry::FindSupplyDepot`, `CList_FreeAndClear` and the game state's
+lazy construction and nothing else, and `RunDailyProvincePass` goes from it (`0x49EF5B`) to `on_encirclement`'s
+`FindOnAction` / `OnAction_PickEvent` / `FireEvent` and on to the day's return of land (`Province_SetController`), with
+no `GetMessageHandler` or `CMessage::CMessage` between. None of Their Finest Hour's 184 message types is about
+supply, and no upper-case token in the image naming supply, a pocket or encirclement is a message type - they are
+defines, modifiers, tooltip keys and `out_of_supply_days`' two texts. A unit out of supply is the alerts' business.
+
 **At a later start the count shows that the history's `Province_SetController` counts on every change of controller, not
 once a province** (2026-11-15, `writegaps`): in `Ireland1941_06_22_00` and `Ireland1941_12_11_00` the land out of supply
 stands at 3 plus the changes of controller the province's history made by the date - a line naming the controller it has
