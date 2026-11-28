@@ -381,7 +381,8 @@ weaken the AI; it hands it a garbage pointer once an hour on a worker thread.**
 
 ### 3.3 Paratroopers and marines
 
-Gated twice: `country->base_ic (+0x604) >= 50` (`0x8B689A`), and the capital province's theatre id
+Gated twice: `country->base_ic (+0x604) >= 50` (`0x8B689A`), and the capital province's - the **acting** capital's,
+`CCountry::GetActingCapitalLocation` at `0x8B68B8` (read 2026-11-28) - theatre id
 pair (`CMapProvince +0x380`/`+0x384`, already recorded) must equal this theatre's own
 (`CTheatre +0x8`/`+0xC`) — so only the agent for the theatre containing the capital does this
 (`0x8B68C3`).
