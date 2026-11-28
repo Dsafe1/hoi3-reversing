@@ -819,6 +819,21 @@ So **an amphibious invasion the AI is planning raises the land demand and the se
 the whole theatre**, and does so through two fields that are reset at the start of each planning
 pass rather than accumulating forever.
 
+**But only for the played country** (read 2026-11-28). Both adds stand behind a test of the agent
+the planner was handed, its third stack argument:
+
+```
+0x8935A9   mov esi, [ebp+0x10] ; test esi, esi ; je 0x8935E4    ; skips the +0x36C add at 0x8935DE
+0x89374C   test esi, esi ; je 0x893C28                          ; skips the +0x370 add at 0x893756
+```
+
+and the clears at `0x892483`/`0x892489` sit behind the same test at `0x892481`. ProcessAI calls the
+planner with no agent for a country nobody plays (`0x889AB5`), and with each agent only for the
+played country's (`0x889A39`). So **on every agent of an AI country both fields stay at the
+constructor's nought**, and `0x8B5210`'s `+ invasion_brigade_need` adds nothing there - which is
+what a live read had already seen (`FINDINGS-balancing.md`: `+0x370` 0 on every agent). The sentence
+above holds for a theatre of the played country handed to the AI, and for no other.
+
 `+0x18C` is the one to be careful about: a displacement scan finds only the constructor's and the
 destructor's clears, which looks like "nothing fills it" and is not — a `std::vector` is filled
 through `lea reg, [agent+0x18C]` handed to a grow helper, and the displacement then belongs to the
