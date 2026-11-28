@@ -66,7 +66,7 @@ So, for a modder:
 The message block is entered through `gamestate->+0xC34 == country id`, which is the test for
 the player's own country; inside it the function also lists, before the level is gained,
 every technology the country could *not* research, so that it can name the ones the new level
-unlocked (`ENABLE_TECH`). None of that changes the game state.
+unlocked (`ENABLE_TECH`). None of that changes the game state. Section 1.1 reads it whole.
 
 (measured) On 1 February Germany has 0.97 of 29.687 leadership on research - 28.796 - and 29
 projects: 28 show `1.000` assigned in the save and the last shows `0.796`. Between 1 and
@@ -87,6 +87,68 @@ and in `Distribute` the `test al, al; jne 0x51f749` at `0x51F726` takes the **al
 on to `0x51F749`, where the leadership is given. The fall-through, for a zero answer, is the
 `AdvanceResearch(..., 0)` at `0x51F73F`. The earlier note read that fall-through as the
 research.
+
+### 1.1 The message for a level finished - `0x51F7B8..0x51F99D` and `0x51FA09..0x520D4F`
+
+Read on 2026-11-28 off the listing, because the rewrite raised the sound and no message - the
+setting "When you have increased your technological ability." (`TECH_REPEAT_SETUP`) never logged
+anything. It is the "about 0x1300 bytes" the account above passed over. **Both halves run only for
+the player's own country** - `gamestate +0xC34` against the country's id, tested at `0x51F849`
+and again at `0x51FA9E` - and neither changes the game state.
+
+**Before the level is gained**, for each project that has passed `CheckResearchAllowed` and been
+given its leadership, every day (`0x51F855..0x51F998`): walk `g_CTechnologyDataBase`'s vector in
+its order and list each technology that
+
+- is not a single-level one already researched - `additional_offset (+0x2C0) == 0` with a level
+  of 1 or more is skipped (`0x51F8FB..0x51F91A`), and
+- answers `CheckResearchAllowed(tag, -1)` **false** - its next level may not be researched now.
+
+The list is local and made again before each project's `AdvanceResearch`, so a technology an
+earlier project unlocked the same day is already allowed and is not on a later project's list.
+
+**After `AdvanceResearch` answers true and `GainTechAbility` has run** (`0x51FA09` on):
+
+1. **The sound `tech_discovered`**, when the sound object's slot 25 (`[vft+0x64]`) answers false
+   for its id; played through slot 9 (`[vft+0x24]`). Raised for the country's player whatever the
+   message settings are.
+2. **The variables, in this order**: `LEVEL` the new level (`level_by_technology` read after the
+   advance, `_itoa` base 10); `TYPE` the technology's name for the player,
+   `CTechnology::GetName` (slot 7, `+0x228`); `TITLE` `CCountry_GetRulerTitle`; `EFFECT`, below.
+3. **`EFFECT`** is built in one string:
+
+       text  = CTechStatistics::BuildEffectsText(technology, levels = the new level,
+                                                 unitFilter = null, the country)
+       for each technology T on the list, in its order:
+           if T.CheckResearchAllowed(tag, -1):                                  ; 0x520197
+               text += "\n" + T(ENABLE_TECH) + ": §Y" + T.GetName + "§W (" + T.Folder.GetName + ")"
+       if technology.on_completion.IsValid:                                     ; slot 2, 0x520631
+           text += "\n" + on_completion.GetName + ": §Y+1§W"
+       String_ReplaceFirst(text, "§W", "§b")                                    ; 0x5207C1
+       EFFECT = text, or T("none") rendered when text is empty                  ; 0x520833
+
+   - `ENABLE_TECH` is "Allow research of " in Their Finest Hour, with its trailing space, so a line
+     reads **"Allow research of : §YAutomatic Rifle§W (Infantry)"** - the colon is the code's, the
+     key's text was written for something else. Kept as it is.
+   - **The category line is written for every level finished.** `IsValid` is `ReturnTrue` in both
+     `CTechnologyCategory`'s table and `CNullTechnologyCategory`'s (slot 2, `0xA92590` in each;
+     only the null one's slot 3 is `ReturnFalse`), so a technology with no `on_completion` gets the
+     line too, named by the null category's `GetName` - `T("nocategory")` rendered, which is what
+     the null category's constructor (`0x5405D0`, called from `0x540850` with the literal
+     `nocategory`) puts at its `+0x24`. Every Their Finest Hour technology has an `on_completion`
+     (287 of 287), so only a mod sees it.
+   - **The `§W` turned to `§b` is the first in the whole text** - in the effects when there are
+     any, otherwise in the first `ENABLE_TECH` line's `"§W ("`, otherwise in the category line's.
+   - `BuildEffectsText` with a level above 1 is "more than one level" - figures for that many levels
+     and no `ENABLE_UNIT_TECH` / `ENABLE_BUILDING_TECH` lines (its record has the rule).
+4. **The type is `TECH_ONCE` where `additional_offset` is 0, else `TECH_REPEAT`** (`0x520A7E`),
+   tags (the country, `---`), posted with `CEU3Idler_vcall_MessageGotoScreen` as its goto - which
+   opens the technology screen (`FINDINGS-messagegoto.md`). Their Finest Hour's `messagetypes.txt`
+   has both `log=yes popup=yes`.
+
+`String_ReplaceFirst` (`0xA5B6E0 / 0x65B6E0`, `ret 4`, 15 direct callers): `std::string::find` of
+the string in `eax` from 0 in the string in `ecx`; none found answers false, else
+`std::string::replace` of that span with the pushed string, answering true. Only the first.
 
 ## 2. `GetResearchGain`, in the order the bytes do it - `0x532C20 / 0x132C20`
 
@@ -219,3 +281,10 @@ Entered the same day through `fragments/merged/researchshare.json`:
 `CTechnology::CheckResearchAllowed` and `FixedPointSqrt` revised from `likely` to `confirmed`
 with the corrections above, and `CCountry::GainTechAbility` (`0xE02F0`) new. Applied headless
 to a copy of the Ghidra project: `failed: 0`, and `struct fields: 0` on the second run.
+
+Section 1.1, 2026-11-28, through `fragments/merged/research-message.json`:
+`CDistributeResearch::Distribute`'s comment revised with the message, `CTechnology::GetName`
+(`0x134180`, slot 7 of `CTechnology` and so of `CNullTechnology`) and `String_ReplaceFirst`
+(`0x65B6E0`) new. The getter at `0x140820` the message calls as a category's and a folder's
+`GetName` is already recorded as slot 0 of both; its body is folded with `CCombatTactic`'s slot 6,
+so it has no address entry of its own.
