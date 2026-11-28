@@ -501,9 +501,9 @@ a measurement** - no key writes it, so it is a runtime figure.
 | `activate_building` | `0x532` | +0x310 dword |
 | `can_upgrade` | `0x44a` | +0x314 byte |
 | `?` | `0x13` | nothing - a base class, or a call that keeps the value elsewhere |
-| `build_cost_ic_modifier` | `0x462` | nothing - a base class, or a call that keeps the value elsewhere |
-| `build_cost_mp_modifier` | `0x463` | nothing - a base class, or a call that keeps the value elsewhere |
-| `build_time_modifier` | `0x464` | nothing - a base class, or a call that keeps the value elsewhere |
+| `build_cost_ic_modifier` | `0x462` | `+0x2D0`, a block of bare numbers read by `ReadFixedVectorInPlace` (0x45140) into a vector one per unit type, by the type's place in the database (read 2026-11-28: `CTechnology::LoadKey`'s cases at 0x535240, 0x535267, 0x53528E, from the switch's tables at 0x535664/0x535634) |
+| `build_cost_mp_modifier` | `0x463` | `+0x2E0`, a block of bare numbers read by `ReadFixedVectorInPlace` (0x45140) into a vector one per unit type, by the type's place in the database (read 2026-11-28: `CTechnology::LoadKey`'s cases at 0x535240, 0x535267, 0x53528E, from the switch's tables at 0x535664/0x535634) |
+| `build_time_modifier` | `0x464` | `+0x2F0`, a block of bare numbers read by `ReadFixedVectorInPlace` (0x45140) into a vector one per unit type, by the type's place in the database (read 2026-11-28: `CTechnology::LoadKey`'s cases at 0x535240, 0x535267, 0x53528E, from the switch's tables at 0x535664/0x535634) |
 | `id` | `0xb` | nothing - a base class, or a call that keeps the value elsewhere |
 | `research_bonus_from` | `0x446` | nothing - a base class, or a call that keeps the value elsewhere |
 | `stealable` | `0x848` | nothing - a base class, or a call that keeps the value elsewhere |
