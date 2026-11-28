@@ -320,7 +320,7 @@ These carry a game in progress. Their `LoadKey` is the grammar of a save block.
 | `CWarGoalBaseAction` | `CDiplomaticAction` |  |  |  | 5 |  |  | keys |  |
 | `CWarHistory` | `CHistoryContainer` |  |  |  | 2 |  | 18 | keys |  |
 | `CWarHistoryEntry` | `CHistoryEntry` |  |  |  |  |  |  | RTTI |  |
-| `CWarning` | `CRelation` |  |  | 5/5 | 1 |  |  | RTTI |  |
+| `CWarning` | `CRelation` |  |  | 5/5 | 2 |  |  | RTTI |  |
 | `CWeather` | `CPersistent` |  | 10 | 8/8 | 11 |  | 14,190 | read |  |
 | `CWeatherFront` | `CPersistent` |  | 7 | 5/7 | 6 |  | 157 | read | **read**: a weather system - where it is and where it is going |
 | `CWeatherManager` | `CPersistent` |  | 7 |  | 8 |  | 1 | read |  |

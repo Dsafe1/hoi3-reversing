@@ -1410,6 +1410,33 @@ Section 27 was right about all seven offsets. **Two things in it are wrong:**
   whose slots 10 and 11 are the shared empty stub `0xABF890` rather than bodies of its own - so **a
   warning is recorded and activates nothing.**
 
+**And nothing makes one but a save** (read 2026-11-28, `listing`). Its vftable (`0x15F9FA8`) is written at
+one place, `0xA0DAA8` in its constructor `0xA0DA50` (`this` in EAX: `CRelation`'s fields as every
+agreement's - kind `0x18D`, `---` tags, the null dates, `cancel` 0 - then the vftable), and that has one
+caller, `0xA0D78B` in `CDiplomacy::LoadKey`'s `warning` case (`findRefs.py --vftable CWarning`, `--callers
+0xA0DA50`). No action, effect, history key or command builds one. Loaded, it is kept and saved back under
+`warning` by the shared `SaveContents`, and **it never ends**: its slot 6 is the guarantee's twenty-year body
+(`FINDINGS-agreements.md`), but `CDiplomacyStatus_ExpireRelations` asks only what hangs on a pair's status -
+casus belli, influence, align, guarantee, NAP, alliance - and a warning hangs on none; and `AnnexCountry`
+(`0x4E8B62`) and `CCountry_Capitulate` (`0x4E9A58`) each walk the relation list (`CCurrentGameState +0xB2C`)
+for one relation they already hold from a status and take that off, and `CDiplomacy_RemoveRelation`'s callers are
+all actions and that expiry. None is in a history file of Their Finest Hour or BlackICE, nor in any save of the
+reference games.
+
+**The warning line of the call to arms is unreachable.** `CAskJoinWar::CAskJoinWar` adds `CW_WARNWARN2` -
+"$FRIEND$ has been warned by $COUNTRY$, so they may intervene." - where the caller's `CCountry +0xFF8` list
+counts anything (`cmp [country+0x1000], 0` at `0x6154A6`): FRIEND the caller's name, COUNTRY that list through
+`FormatCountryTagList` (`0x615559 add eax, 0xFF8`). So `+0xFF8` is **the countries that warned it**, named for
+that one reader. **Nothing appends to it**: a sweep of `.text` for every memory operand at `+0xFF8`, `+0xFFC`
+and `+0x1000` and every `add`/`lea`/`mov` of the immediate `0xFF8` finds the constructor (`0x4C994B`),
+`CCountry_Reset` (`0x4D41B4`, `0x4D41D2`), `RebuildNeighbours` clearing it (`0x4E23CE`), a free (`0x4CAA89`),
+two `inc [reg+0x1000]` in a routine counting runs of equal bytes into a table (`0xC03A60`, `0xC03E10` -
+`cmp` of four bytes in a row, then `add [table+i*16], -4` - no country) and this reader - no
+append, and `CWarning`'s slot 10 is the empty stub, so even a loaded warning does not fill it. Positive
+control: the same sweep finds the reader's `add` and the neighbour rebuild's `lea`. *Not covered*: an append
+through a pointer to the list computed some other way. `CW_WARNWARN` (no 2), in the localisation, is in
+no string of the image.
+
 `cancel` being a plain `sete` against `yes` means any other value, **`no` included**, leaves it 0 - so
 there is no way to spell "not cancelled" that differs from omitting the key.
 
