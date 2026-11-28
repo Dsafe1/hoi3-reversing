@@ -892,7 +892,7 @@ The five saves hold no invasion - "invasion" appears only as technology names. C
 
 ### Frontier
 
-`0x497B40` (attaches a landed unit under a theatre HQ: own province's theatre, else the agent covering a province we may operate in, else the nearest port's, else the capital's, via `CAttachUnitCommand`; shape only; also CAIUnit slot 70 `0x4D54A0`); `0x1DB800` (`CMergeCommand`'s constructor, vftable `0x15C8D9C`); `0x1C6F40` (CUnit slot 25, the average strength share; read in passing, unrecorded).
+`0x497B40` (attaches a landed unit under a theatre HQ: own province's theatre, else the agent covering a province we may operate in, else the nearest port's, else the capital's, via `CAttachUnitCommand`; shape only here - **read whole 2026-11-28 as `CEU3AI_AttachLandedUnit`, `FINDINGS-landed.md`**, which adds the enemy beach's neighbours and the gates; also CAIUnit slot 70 `0x4D54A0`); `0x1DB800` (`CMergeCommand`'s constructor, vftable `0x15C8D9C`); `0x1C6F40` (CUnit slot 25, the average strength share; read in passing, unrecorded).
 
 ### The tables (E)
 
