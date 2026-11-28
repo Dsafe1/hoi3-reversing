@@ -1034,8 +1034,9 @@ positive control). `truce_months` (`+0x1D0`): C.11 and B.3.
 - `months` (`+0x1F4`): the 350 `[reg+0x1F4]` sites in the image were not triaged one by one, so its
   negative covers the war, peace and casus belli code only (B.3 reaches the same negative by its own
   sweep).
-- The war's `action` date (`CWar +0xC`): it moved to 1936.3.4.2 at Ethiopia's capitulation; no writer
-  was found in the add/remove functions.
+- ~~The war's `action` date (`CWar +0xC`): it moved to 1936.3.4.2 at Ethiopia's capitulation; no writer
+  was found in the add/remove functions.~~ Settled 2026-11-28: every battle hour stamps it, `CCombat::StampWars`
+  (`FINDINGS-landbattle.md`, section 3) - the battles fought to Ethiopia's capitulation, not the capitulation.
 
 ### C.18 Frontier (rvas)
 
