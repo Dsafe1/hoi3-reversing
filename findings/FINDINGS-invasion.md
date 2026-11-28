@@ -498,6 +498,46 @@ The `34.0` is the same `0x160A968` the landing chooser uses, and the `1000000.0f
 
 So the stage-3 `else` arm that `FINDINGS-theatre2.md` §5 recorded "as read rather than explained" has one more piece of its sense: `0x894A70` asks whether there is **any coastal province in an area neighbouring the objective's that is worth invading**, and if there is not, the fleet is given a `transport` order instead of an `invasion` one.
 
+## 13a. The played country's planning, and three tests of the planner read on the listing (2026-11-28)
+
+*Read for OpenHOI3's missing-feature worklist, item 30. VAs.*
+
+**Who plans for the played country.** `ProcessAI` right after `CEU3AI_PruneInvasions` (`0x8899E1`), which has filled a
+local list of the areas its kept invasions take: where `ai->runs_units` (`+0x2C`) is clear **and** the country is the
+game's player (`CCurrentGameState +0xC34` against the tag's id, `0x8899FE`), on an even hour (`and edi, 0x80000001`,
+`0x889A06`) it walks `ai->unit_agents` (`+0x40`) and for each agent calls `CEU3AI_RankInvasionAreas(ai, agent)`
+(`0x889A2D`) and then `CEU3AI::PlanAmphibiousInvasion(ai, &list, agent)` (`0x889A39`), and leaves (`0x889B9B` is only the
+function's end). So each agent re-ranks the AI's one list `+0xC8` before it plans.
+
+**The ranking with an agent** (`0x89567C`-`0x89585A`): the agent's unit (slot 74) null returns; its plan objectives
+(`CUnit +0x234`, nodes with the province at `+8`, next at `+0x1C`) each give their province's area where it is real, its
+controller is not us, `IsFriend(controller, false)` or `IsEnemy(controller, province)`, it is not yet on the list, not
+landlocked (`+0x68`) and holds none of the agent's front provinces (`+0xC0`..`+0xC4`). At `0x89607A` an area touching us
+goes on the failed list only where no agent was given; with one it goes on to `CEU3AI_MayInvadeArea` and the reach test
+like any other.
+
+**The planner with an agent** - every read of the argument (`[ebp+0x10]`) and of the has-agent byte (`[esp+0x17]`):
+`0x8921F8` the gate (a played country needs one; with one, its unit); `0x892268` the cap returns only without one;
+`0x892431` the every-ranked-area-taken return only without one; `0x89247C` the tallies cleared; `0x892593` a candidate's
+agent must be it; `0x89292D` the area loop's cap only without one; `0x892B2C` Germany's London rule only without one;
+`0x8933BE` a division past the lift skipped without one, its distance key doubled with one (`[esp+0x4c] = 2`, multiplied
+in at `0x8934CE` after the marine and fast factors); `0x8935A9`/`0x8935F5` the two tallies.
+
+**Three things of the planner the record had not said:**
+- **`areasBeingInvaded` is only read** - at `0x892452` (the every-area-taken test) and `0x892B5C` (an area skipped) - and
+  never added to: so the played country's agents, planning in turn over one list made before the first, can each take
+  the same area.
+- **The abandon test reads the untripled N.** N is `[esp+0x18]` (`0x892C10`, at least 1 at `0x892C1E`; the friendly
+  branch's caps at `0x892F84`-`0x892FAC`); the tripling at an enemy great power's capital (`0x893281`) writes
+  `[esp+0x10]`, which bounds only the picking loop (`0x89358D`). `0x89360F` compares the picked count with `[esp+0x18]`.
+- **An area abandoned for weight is not failed.** Over twice the lift sets `bl` (`0x8935F1`) and the area is skipped at
+  `0x89361D` to `0x893C28`, which frees the picked lists and takes the next area; no store reaches the failed list
+  (`CEU3AI +0x94`/`+0x98`) anywhere in `0x892190`-`0x893C70` - the one `+0x98` read, `0x8928D4`, is the unit database's.
+
+`[esp+0xE]`, the "enemy area" byte every hostile branch reads (`0x892C52` the landing choice, `0x89334F` armour and
+garrisons, `0x893599` the transport tally, `0x893608` the abandon), is set at `0x892C31` only past `0x892BAB`'s test of
+the special-area byte `[esp+0xF]`: **an enemy-held special area is a friend's area in every step.**
+
 ## 14. Negatives, each with its positive control
 
 **No define reaches the landing decision.** A scan of `0x893E70`–`0x894A69` for `call GetDefines (0x445D90)` finds none, and so do the same scans of `0x893C80`, `0x8A9390` and `0x4A56B0`. **The control:** the identical scan over `0x4A7F80` (the canal test, 60 bytes away from code this file reads) finds one at `0x4A7FBE`, and over `NavalBaseCapacity (0x4A75D0)` finds two, at `0x4A7607` and `0x4A76B1` — and the record independently says `NavalBaseCapacity` caches a supply define. So the method sees defines where they are, and its silence here is evidence.
