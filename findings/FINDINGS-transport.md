@@ -66,6 +66,14 @@ current, `EnterProvince(sea province)`, the path freed; if the unit was selected
 that can carry it, the move is cancelled. `CArmy::MayStandIn` (rva 0x1CE2A0) makes the same `CanCarry` test, which is
 what lets the route search put a sea province on a land unit's path.
 
+**A passenger marching** (read 2026-11-28, `listing`, `0x5CAC44`..`0x5CACA6`): before that land-or-sea split, where the
+unit is land, carried (`CArmy +0x300`) and its slot 34 - `CArmy::MayStandIn` (0x5CE2A0) - answers yes for the next
+province, `previous_province` (`+0x134`) is zeroed and `RemoveFromTransport(its fleet, carrySupplies 1, the next
+province)` runs. So a passenger stepping into **another sea where a fleet of its own can carry it** leaves its fleet's
+list first - and brings its supplies into the sea it leaves, as one stepping ashore does - and then boards the first
+fleet there by the walk above; where none can carry it `MayStandIn` has said no and nothing is left half done.
+`MayStandIn` asks nothing of the unit being aboard already.
+
 ### A.2 Capacity
 
 The load is the sum, over the passengers, of each one's own rebuilt definition weight (`CUnit +0xC8`, `+0x10C`),
