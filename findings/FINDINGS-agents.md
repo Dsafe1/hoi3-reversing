@@ -1027,6 +1027,42 @@ Australia (Holland 19). **Between `_01_04_12` and `_01_07_14` no ops area change
 save, which `WAVE.md`'s count of 16 changes misread. To `_01_08_07`, after the re-anchor of 8 January, 4 change: two
 British theatres in order only, and Italy's Africa theatre and Ethiopia's with the war.
 
+### E.2a Step 6, the prune, read whole on the listing (2026-11-28)
+
+`0x8BB0BD`-`0x8BB656`, for OpenHOI3. **It corrects step 6 above and `FINDINGS-setarea.md`'s pass E**, which both have
+"for a listed province in or beside a recorded area, the three nearest if we are at war with its owner, else everything
+within 100". The two tests are not one "in or beside" followed by an at-war split:
+
+- **Recorded areas** are the focus areas `AreaMayWidenFrontSearch` answered yes for **with `out` set**
+  (`0x8BA8C2`-`0x8BA915`), in the focus list's order, onto a local list (`esp+0x78`, count `esp+0x80`). The step runs
+  only where that count is above 0 (`0x8BB0CA`).
+- For each province P of `CEU3AI +0x118` in order (`0x8BB0F5`), the recorded areas are walked (`0x8BB140`): an area that
+  **is** P's owner area (`+0x2B4`) sets a byte and **the walk goes on** (`0x8BB14F jmp 0x8BB1E8`); an area whose
+  neighbour list (`COwnerArea +0x34`) holds P's area tests P's **controller**: not us (`+0x330` against `+0xCA8`), and at
+  war (`CDiplomacyStatus +0x20`), or P's controller `REB`, or we `REB`, or an undeclared war (`+0x24`) with
+  `UndeclaredWarCoversProvince(P)` - any of them **jumps out at once** to the nearest branch (`0x8BB27E`); none, the walk
+  goes on.
+- **The nearest branch**: up to three times, the ops province (`+0x90`, in order) with the least
+  `CMap::DistanceBetweenProvinces(O, P)` below a first best of 10000000 (`0x989680`) and not already picked - strict `<`,
+  so the first of equals - is appended to a local list and, where not on it yet, to the kept list (`0x8BB298`-`0x8BB3C9`).
+- **Otherwise, with the byte set**: every ops province with distance(P, O) <= 100 (`0x8BB248 cmp eax, 0x64; jg`) is
+  appended to the kept list, duplicates and all (`0x8BB251`-`0x8BB41F`). **With neither, P keeps nothing** - a P beside a
+  recorded area under a friend's control, or anywhere outside them.
+- Then (`0x8BB447`-`0x8BB509`) every ops province whose owner area is a recorded one and that is not on the kept list
+  goes onto a vector, and each is erased from `+0x90` (first match, `memmove`) and its id unlinked from the command's id
+  list (`esp+0x60`) (`0x8BB530`-`0x8BB61D`). The second chance after it asks whether `+0x90` came out empty, so a prune
+  that drops everything lets the second chance run.
+
+So the split is by where P lies: **beside a recorded area and held by an enemy, the three nearest; inside one, everything
+within 100, whoever holds P**. An enemy-held P inside a recorded area, with no recorded area beside it, gets 100 and not
+three.
+
+**And the priority list it walks has two sources**, `CEU3AI::RebuildPriorityProvinces` (`0x8976E0`): the faction's other
+members at war, then `non_hostile_countries` (`CCountry +0xF98`). That list's membership, read again on the listing in
+`CCountry::RebuildNeighbours`' database loop (`0x4E318E`-`0x4E3330`): every country by database index but ourselves, id 0
+and `REB`, **owning provinces** (`+0xCF8 > 0`, `0x4E31FB`), whose status with us has `+0x58` (co-belligerent) set and
+`+0x20` (war) clear - ourselves added before the loop, and skipped by the priority rebuild.
+
 ### E.3 The focus areas (`0x4B0D20`, `0xB0F20`, `0xB1240`, `0x803F0`)
 
 `RebuildFocusOwnerAreas` runs daily at hour `(id + 9) % 24` and at the start of `SetArea`: it empties `+0x338`, and for
