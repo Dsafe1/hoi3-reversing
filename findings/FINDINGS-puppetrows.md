@@ -101,7 +101,7 @@ Row `liberate_entry` (`CLiberateEntry`, new 0x98, 0x6B8EB0): `create_puppet_entr
 6. Where the governments differ and the overlord's is `valid_for_new_country`, the vassal takes the overlord's government.
 7. `CCountry_FillMinisterPosts(vassal, 1, 0)`.
 8. Where the overlord's faction `IsValid`: `CFaction::AddCountry(faction, vassal, 0, 1)`, which joins it and its wars. **With no faction the vassal joins no wars.**
-9. Where `overlord->diplomacy[vassal]->alliance` is not null (`cmp [ecx+0x14],0; je 0x54C5AA` at 0x54C378): a further `CAlliance` (first overlord, second vassal, start today) activated and appended. (As read; when this holds is not established.)
+9. Where `overlord->diplomacy[vassal]->alliance` is not null (`cmp [ecx+0x14],0; je 0x54C5AA` at 0x54C378): a further `CAlliance` (first overlord, second vassal, start today) activated and appended. (When it holds and what it leaves: *Step 9, settled* below.)
 10. `RebuildNeighbours` and `CCountry_AfterDiplomacyChange` on the vassal, then the overlord.
 
 No message of its own beyond `ReleaseProvinces`'s `INDEPENDANCE`; no neutrality change.
@@ -135,9 +135,31 @@ No message of its own beyond `ReleaseProvinces`'s `INDEPENDANCE`; no neutrality 
 - AI: `tfh/script/country/ITA.lua:417` posts `CCreateVassalCommand(loPuppetTag, ministerTag)` from `HandlePuppets`; `tfh/script/ai_politics_minister.lua:80` posts `CLiberateCountryCommand(loMember, ministerTag)` after `GetPossibleLiberations` and `IsCapitalSafeToLiberate`. The Lua constructors are `LuaConstruct_CLiberateCountryCommand` (rva 0x589DB0) and the unrecorded `0x589E90` for `CCreateVassalCommand`. Same commands, same `Execute`s, so Lua-posted ones go through the same `IsValid`.
 - Script: `create_vassal` runs `MakeVassal` (not this command); `release` runs `ReleaseProvinces` directly. `can_create_vassals` and `is_possible_vassal` read `GetPossibleVassals`.
 
+### Step 9, settled 2026-11-28 (`listing`)
+
+Re-read off the bytes: `countries[overlord (+0x48)]->+0xE28[vassal (+0x40)]` is the status, `cmp [status+0x14], 0`
+at `0x54C378`, `je 0x54C5AA` past the block - so **only where the two are already allied** a `new(0x24)` gets
+CRelation's fields and then `CAlliance`'s vftable (`0x15C1C38`, `findRefs.py --vftable CAlliance`), first the
+overlord (`+0x44/+0x48`), second the vassal (`+0x3C/+0x40`), `start` the tick (`+0xBDC`); slot 10 (`+0x28`,
+`CAlliance::Activate`) and a node appended to the relation list (`CCurrentGameState +0xB2C`).
+
+**It is reachable.** The row asks for a vassal that owns no land and whose capital the overlord owns, and losing
+all one's land ends no alliance: `RemoveLandlessCountriesFromWars` takes a landless country out of its wars and its
+faction only, and `CAlliance::IsOver` asks nothing of land. So an ally left with nothing - by script, or by peaces
+that hand its land away - whose capital the overlord then owns, makes it hold. Nothing in Their Finest Hour or
+BlackICE was found to do it on purpose.
+
+**What it leaves.** `CAlliance::Activate` writes the new alliance into both statuses' `+0x14`, so the old one is
+still on the relation list and on no status: it is asked by nothing in play (the daily end walks the statuses),
+but `CDiplomacy::SaveContents` writes it beside the new one, and `CDiplomacy::LoadKey` activates each in the
+save's order, the later taking the pair. **The new one lasts while the puppet bond does**: `CAlliance::IsOver`
+wants the pair to have no dependency, and step 3 has just put the `CVassal` there. Ending the live one - a
+dissolution, or the bond's end and then one faction - clears the statuses and leaves the old one on the list,
+written to every save and an alliance again after a load.
+
 ## Not established
 
-- When `overlord->diplomacy[vassal]->alliance` can be non-null at step 9 of the puppet `Execute`: read as written, its reachability from the row (the vassal owns no land) was not traced.
+- Nothing open on the commands.
 - The window slot 10 with 0 in both dialog constructors (it writes a ushort at the window's `+0x258`), and how the window's position slot 26 relates to `DefaultDialog`'s `orientation = CENTER` once on screen, so the dialog's on-screen spot is known only as "its own position plus (150, 150)".
 - Whether `IsValid` is asked on every route the row's posted command takes before `Execute`; `FINDINGS-commands.md` gives the queue's gates, not re-read here.
 - What leaving the politics view with a selection window open does to it: `CPoliticsView::Hide` was not read.
