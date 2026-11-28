@@ -148,6 +148,25 @@ looks its three parts up by name and makes each: the figure (`+0x124`), `unit_co
 (`+0x140`), `unit_counter` (`+0x13C`), and for a size above 1 a `Rank<size + 1>` object
 (`+0x128`).
 
+**Where the figure's name is not among the graphics' object types, the constructor makes
+nothing** - not the figure, not the counters, not the rank (the lookup at `0x849C16`, then
+`je 0x849EFA` past every later make) - and `RebuildAvatar` goes straight on to slot 96,
+`CHoiAvatar::SetOwnerColours` (`0x84A630`, `ret 8`). That gives the figure the owner's pair of
+0x1C-byte entries in its vector at figure `+0x158` and, with its second argument set, a
+`flagmap` frame - and it reads the figure without testing it. So **a unit with no figure crashes
+the game** at `0x84A68F` (`mov edi,[eax+0x158]`, EAX = 0) as soon as its avatar is made. That is
+on entering a game for every unit already on the map.
+
+*Seen 2026-11-27*, in a crash dump of vanilla TFH entering 1936 as Germany, twice: BlackICE's
+installer task `sprites` had moved `gfx\anims` into `gfx\anims\backup`, keeping only the generic
+tank. BlackICE survives that, because its `interface/*.gfx` point all 146 figures - its
+`GenericInfantry` among them - at `GenericTank.xac`. The base game's `GenericInfantry` is
+`gfx\anims\GenericInfantry.xac`, which had gone. The dump shows a `CArmy`'s avatar with all four
+parts null, and `RebuildAvatar` on the stack. Which name `CUnit::CreateAvatar` passed, and how
+its last fallback arm handles a lookup that fails, were not read. *What 0x4EFC50 builds (called
+with index 0 and 1) was not read either*, so "colours" is inferred from the `flagmap` arm and the
+per-country pair.
+
 `CUnit::RebuildAvatar` (`0x5BDC70`) throws the avatar away and makes it again, then for each
 of the two counters:
 

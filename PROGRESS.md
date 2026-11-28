@@ -538,7 +538,7 @@ Objects the game makes and never persists: managers, caches, the AI.
 | `CGraphicalObject` |  |  |  |  | 4 |  |  | RTTI |  |
 | `CGraphicalTableLedger` | `CGuiObject` | 0x150 |  |  | 4 |  |  | RTTI |  |
 | `CHardAttackComparator` | `CBrigadeSortInterface` |  |  |  |  |  |  | RTTI |  |
-| `CHoiAvatar` | `CSmallAvatarBase` | 0x154 | 8 |  | 4 |  | 8,642 | read |  |
+| `CHoiAvatar` | `CSmallAvatarBase` | 0x154 | 8 |  | 5 |  | 8,642 | read |  |
 | `CHumanItem` | `CStandardlistboxItem` | 0xD0 | 4 |  | 2 |  |  | part |  |
 | `CICCostComparator` | `CBrigadeSortInterface` |  |  |  |  |  |  | RTTI |  |
 | `CIcon` | `CButton` |  |  |  | 5 |  |  | RTTI |  |
