@@ -109,7 +109,7 @@ These carry a game in progress. Their `LoadKey` is the grammar of a save block.
 | `CAIStrategy` | `CPersistent` |  | 59 + 4 lua | 11/22 | 27 | CAIStrategy.hpp | 324 | read |  |
 | `CAISubscriber` | `CReferenceObject` |  |  |  |  |  |  | RTTI |  |
 | `CAITechMinister` | `CAIAgent` | 0x80 | 3 + 3 lua |  | 9 |  | 107 | part |  |
-| `CAIUnit` | `CAIAgent` |  | 105 |  | 48 |  | 99 | read |  |
+| `CAIUnit` | `CAIAgent` |  | 105 |  | 49 |  | 99 | read |  |
 | `CActiveMission` | `CPersistent` |  | 6 | 4/5 | 2 | CActiveMission.hpp | 108 | read |  |
 | `CAddPlayer` | `CCommand` |  |  |  | 2 |  | 1 | keys |  |
 | `CAddTraitEntry` | `CLeaderHistoryEntry` |  |  |  | 2 |  |  | RTTI |  |
@@ -290,7 +290,7 @@ These carry a game in progress. Their `LoadKey` is the grammar of a save block.
 | `CSetRandomSeed` | `CCommand` |  |  |  | 1 |  | 1 | keys |  |
 | `CSettings` | `CSystemSettings` |  |  | 5/10 | 4 |  | 1 | placed |  |
 | `CShareTechnologyAction` | `CDiplomaticAction` |  |  | 1/1 | 7 |  |  | placed |  |
-| `CShip` | `CSubUnit` |  | 1 | 1/1 | 4 |  | 3,305 | placed |  |
+| `CShip` | `CSubUnit` |  | 2 | 1/1 | 4 |  | 3,305 | placed |  |
 | `CSoundConfigurator` | `CPersistent` |  |  |  | 1 |  |  | keys |  |
 | `CStartGame` | `CCommand` |  |  |  | 1 |  | 1 | RTTI |  |
 | `CStrategicBombOrder` | `CAirOrder` |  |  |  | 6 |  | 1 | RTTI |  |

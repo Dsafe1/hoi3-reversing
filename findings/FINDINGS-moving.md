@@ -989,6 +989,63 @@ among them (the positive control), the other 14 stack slots, `CEU3AI::CEU3AI`'s 
 the object at `CEU3AI +0x6C` in `CreateMinisters` and `ApplyPlayerDelegation`. Stores outside that range, and dword or
 word stores covering `+0x5C`, were not looked for. `confirmed`.
 
+### F.7b After boarding, and the fitness for an enemy's area (read 2026-11-28)
+
+*Read for OpenHOI3's missing-feature worklist, item 32, on the listing with the decompilation beside it. VAs.*
+
+**The tail of F.7 step 6** (`0x8C73F0`-`0x8C7484`): over the agent's naval transports (`+0xEC`) in order, the first whose
+order's slot 24 is false and which lies at embark (`+0x130` against `[esp+0x38]`) - a flag (`[esp+0x2E]`) lets only one
+through - runs `0x8D4D40(agent)`; only where that answers false is `CAIUnit_SailTransportOrWait(agent, fleet)` asked
+for it. No later transport is tried in the pass.
+
+**`0x8D4D40`, the unloading and merging** (`ret 4`, the agent on the stack), read whole: nothing unless the agent's unit
+(`+0x64`) has embark (`+0x284`) and debark (`+0x288`). Over the units of the embark province in order, each fleet on the
+agent's transport list (`+0xEC`..`+0xF0`) is gathered, and every land unit it carries (`CNavy +0x2E4`) whose target
+(`CArmy +0x2E8`) is not debark gets a `CUnloadArmyCommand`. With more than one gathered and `UnitList_MayMerge`
+agreeing, a `CMergeCommand` of them is posted and the answer is true; else false.
+
+**`CAIUnit_SailTransportOrWait` past its decision** (`0x8D46E8`-`0x8D4D2F`). `[ebp-0xD]` is "may not stand in debark"
+(`MayStandIn`, slot 34, refused); the order starts as `transport` (`0x3A8`, `0x8D4704`).
+- **May stand** (`0x8D4C89`): where debark's area is real, `COwnerArea_TouchesHostileArea`, nobody still to come has
+  units under it (`[ebp-0xF]`, set in the waiting units' loop for one not aboard whose children list is not empty - the
+  decompilation's reading, the offset not checked on the listing), and
+  `CAIUnit::CountDivisionsInArea(agent, area, &power, 1)` exceeds `0x8BF2E0(area)`: with
+  `CEU3AI::PickNearestInvadableNeighbourProvince(ai, debark)` non-null, that province is pushed on the agent's
+  `+0x1AC` and becomes the target, the order `invasion` (`0x3A5`).
+- **May not** (`0x8D470F`): plan `+0x210` (naval stance, `CUnitPlan +0x14`) nought - false. Power = the fleet's
+  `GetPower`/1000; where `agent +0x27C` (the naval survey's enemy power near) is above 0 and above power x 2.0: the
+  power of the agent's naval units (`+0xDC`) under order `0x6E5` (`join_fleet`) whose target is this fleet is added;
+  then, while power is under the enemy's, the agent's naval unit whose order's slot 24 is false or is `0x6E8`
+  (`convoy_escort`) or `0x42E` (`patrol`), with average strength and organisation >= 0.5, not sent already, with no
+  `transport_ship` and no `submarine`, minimising `NavalDistanceTo(it, fleet)/1000 / (its carriers' air groups + 1) /
+  (carriers + battlecruisers + battleships + 1.0)` (from 1e6), gets `CreateUnitOrder(join_fleet, fleet)`, its power is
+  added, and once the enemy's is reached - false. None left with one sent - false; none sent - on. Then `+0x1AC` is
+  searched for debark and **debark pushed only where it was found** (`0x8D4C60`-`0x8D4C7F`: the push follows the found
+  branch), and the order is `invasion` to debark.
+- `IssueUnitOrder(order, fleet, target)` at `0x8D4D28`, true.
+- The march estimate for a waiting unit under `strategic_redeployment` (`0x5A4`) is `max_speed/1000 +
+  clamp(infra x (1000 + local + global)/1000, floorf(10.5), 1000)/1000 x STRAT_REDEP_BASE_SPEED/1000`, the province's
+  modifier slots 12-14, all in single precision.
+
+The carriers' air groups are each carrier brigade's (`definition +0x58 -> carrier_size > 0`) `CShip +0xE4`: the
+count of the `+0xDC` air list, *inferred* from the shape (head at `+0xDC`, so `+0xE4` is the third word of a CList).
+
+**`0x8BF2E0(area)`** (`ret 4`): `area->provinces_count (+0x2C) x n`, n = 20, or `fistp(0.5 / s)` where
+`s = BASE_STACKING_PENALTY (military +0x128) / -1000.0` is above 0 - so 5 at the base game's -0.1: the divisions an
+area holds before they stack.
+
+**Slot 87, `0x8BE2C0`** (`ret 4`, `float __thiscall (CAIUnit*, CUnit*)`), the fitness for an enemy's area of F.5 step
+5, read whole: 0 with no brigades (`+0x40`); over the brigades, `share += (strength/1000) / (vf12 max strength/1000)`
+and by the type the database holds for the brigade's `type_index`: `marine_brigade` (`db +0x44`) +100.0,
+`infantry_brigade` (`+0x34`) +50.0, `police_brigade`, `garrison_brigade`, `militia_brigade`, `hq_brigade` (`+0x4C`,
+`+0x50`, `+0x54`, `+0x78`) +1.0, any other `(22.0 - weight/1000) x (amphibious attack (+0xB4, the amphibious
+`CUnitAdjuster` at `+0xAC`, its attack at `+8`)/1000 + 1.0)`; the answer `(share/n) x (weight/n) x (n x 0.25)`, held
+to 100.0 (`0x1717BFC`). The type figures are the database's, not the brigade's after technology.
+
+**The unloading hook's `+0x98`** (F.7a): `CUnit +0x98` is the fleet's **home base** (`home_base_ptr`), its slot 0 the
+base province; with `CNavy +0x2EC` - what it carries - at 1, the passenger getting off is the last, and the fleet's
+order is set to none at its base.
+
 ### F.8 `CEU3AI_RecallStrandedLandUnits` (`0x498870`), whole
 
 **Who is stranded**, each unit of the country in list order: a land unit with a province, in a province another country controls; in an area that `AreaMayWidenFrontSearch(us, area, &out, 0)` refuses; not fighting, not aboard, not retreating; not on enemy-held ground; with its destination (if a different province with a real area) not enemy-held, not ours, and not allowed by `AreaMayWidenFrontSearch`.
@@ -1018,8 +1075,8 @@ word stores covering `+0x5C`, were not looked for. `confirmed`.
 
 ### F.11 Not settled
 
-- `0x1A1630` (the embark route search) and `0xD52A0` (the port-pair route test) are not read; nor what slot 87 (`0x4BE2C0`) answers exactly.
-- `0x4D4070`, `0x4D4D40` and `0x4D42D0` - boarding, unloading and the sailing - named by their calls only; `0x4D42D0` is recorded `AIUnit_EstimateMoveTime` but is called here with (agent, transport) as the sailing step, so that name is doubtful.
+- `0x1A1630` (the embark route search) and `0xD52A0` (the port-pair route test) are not read. ~~Nor what slot 87 (`0x4BE2C0`) answers exactly~~ - read 2026-11-28, F.7b.
+- ~~`0x4D4070`, `0x4D4D40` and `0x4D42D0` - boarding, unloading and the sailing - named by their calls only~~ - all three read since: the boarding and the sailing's decision 2026-11-14 to -15, the unloading and merging and the rest of the sailing 2026-11-28 (F.7b).
 - The `stdext::hash_map` iteration order that breaks ties in the vote, the embark area and the headquarters' children count.
 - `COwnerArea +0x3C` (still `unknown_3c`): roles 3/4 need it >= 1 or the capital's area, and +2x in the score when < 1.
 - `army_role`'s meanings (0, 3, 4, 5, 8); `COrder` slot 24.
