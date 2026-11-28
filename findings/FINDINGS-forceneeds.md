@@ -677,6 +677,27 @@ Three further differences from the played arm, all of them simplifications:
   `army_role` is 8", i.e. the **airborne** ones — rather than over every army containing a
   paratrooper brigade, and it `round`s where the other arm `ceil`s.
 
+### 4.1 The transport-plane, strategic-bomber and multi-role arithmetic, on the listing (2026-11-28)
+
+Read again for OpenHOI3's AI arm, instruction by instruction, `0x8B5423`-`0x8B5649`, `0x8B56EA`-`0x8B59B3` and
+`0x8B5ED4`-`0x8B5F62`:
+
+- **Transport planes.** With `+0x16C` empty the block is skipped whole (`0x8B5443 jle 0x8B5655`), before the
+  availability test, and the planes count kept for multi-role (`esp+0x30`) stays 0. Otherwise each army's term is its
+  **rebuilt definition's** weight, `CUnit +0xC8` -> `+0x10C`, divided by 1000 as an integer (the `0x10624DD3` / `sar 6`
+  pair, truncating), converted to float and added in double, the running sum back to float. The capacity is
+  `transport_plane`'s `+0x144` converted to float, divided by 1000.0 in double, back to float; sum / capacity in double,
+  to float, `fistp` (to nearest even), `add` into the want (`0x8B5642`). A capacity of 0 would give `fistp` the
+  integer indefinite; the base game's `transport_plane` carries 15.
+- **Strategic bombers.** Each province of `+0x18C`: `[province +0x114] +0x80` (LOCAL_IC) and `province +0x27C`
+  (crude oil `current_producing`), each float / 1000.0 in double to float, added in double to float, then to the
+  running float. The sum / 300.0 (`0x160A7E8`) to float, x 0.5 (`0x160A308`) where `agent +0x90..+0x94` is non-empty,
+  `comiss` against 0.0 and `fistp` only above it.
+- **Multi-role** takes **whatever the tactical-or-CAS block added**: `esp+0x2C` is written at `0x8B56E6` after the
+  single `add`, whichever of `tactical_bomber` (db `+0x58`) or `cas` (`+0x5C`) the fall-through chose. So where CAS
+  stands in, half the CAS want reaches the multi-role want. One `fistp` over `0.5*tactical + 0.5*score + 0.5*planes`
+  summed in double and cut to float.
+
 ## 5. Which arm an AI country takes
 
 `FINDINGS-power.md` says the pair splits on who is playing. Checked again independently, from slot
