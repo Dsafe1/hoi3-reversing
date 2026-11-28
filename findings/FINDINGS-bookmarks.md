@@ -259,6 +259,30 @@ made the same way: its provinces' dated `owner`, its own dated `join_faction`, `
 diplomatic history's dated `vassal` entries; factions the countries' dated `join_faction` and `leave_faction`; an exile
 `government_in_exile = yes`.
 
+### 2.6 Nothing is replayed once a game runs
+
+Read 2026-11-28, for the rewrite's question whether a dated `vassal` or `alliance` comes into force on its day in a
+game already running - Mengjiang Japan's puppet from 1936.5.12 in Their Finest Hour's `PuppetStates.txt` and
+`Alliances.txt`. **It does not; no dated history entry of any kind is applied after the start.** [exe]
+
+- An entry is applied only through `CHistoryContainer::ApplyRange` (`0x1F47C0`) or the scenario's
+  `ExecuteHistory_ApplyScenarioCountry` (`0x1F4B60`), and every call of either is inside `ExecuteHistory`
+  (`0x1F4C20`), whose four calls are all inside `ExecuteHistoryToDate` (`0x1F52A0`) - `findRefs.py --callers`.
+- `ExecuteHistoryToDate`'s eleven callers are the front end's alone (its record names them): `LoadEverything`'s
+  `history execute` stage twice, `ResetGameStateToStartDate` twice, `CSetHistoryDate::Execute`, the four quick starts,
+  `CGameSetup::SelectDefaultBookmark` and the tutorial screen. Nothing in the hour, the day or the month calls it.
+- `CSetHistoryDate`'s vftable is written in three functions (`findRefs.py --vftable`): the default constructor
+  `CSetHistoryDate_Construct` (`0x2D5F90`, the null date), which `RegisterCommandTypes` alone calls, to make the
+  command's prototype; `CSetHistoryDate_ConstructAt` (`0x2D6030`, the date given), whose two callers are
+  `CGameSetup::SelectBookmark` and `CGameSetup` slot 8 (`0x30FB30`) - the lobby's; and slot 13 (`0x2D6600`), the
+  class's own, which nothing calls directly. So no in-game path makes the command.
+
+(measured) The reference games agree: `Germany1936_09_02_21.hoi3` and `Ireland1937_07_05_02.hoi3`, both of games begun
+on 1936.1.1, hold no pact between Japan and Mengjiang and give Mengjiang no province; `Ireland1939_09_01_00.hoi3`, a
+1939 bookmark's start, holds both the vassal and the alliance, `start_date="1936.5.12.0"`, and Mengjiang owns 43. The
+saves alone would not settle it, Mengjiang owning nothing in 1936; the call graph does. So the dated entries are a
+later bookmark's: what the world looks like at its date.
+
 ## 3. What happened before the date
 
 **Nothing marks an event or a decision as fired.** No history file has a key for it - none of the grammars above names
