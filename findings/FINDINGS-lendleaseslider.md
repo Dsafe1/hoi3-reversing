@@ -182,6 +182,20 @@ script zeroes his share.
 
 - **`limit` icon:** hidden with no receiver. `CEconomySlider::Update` shows it only for a slot-11 answer **above** nought
   (`0x7F08C5..0x7F08D4`: `fcompi; ja`). With receivers it stands at the cap.
+
+  **Where, read 2026-11-29** (`0x7F08F9..0x7F0BB3`), `confirmed`: shown where hidden (its `+0x43` clear: slot 66,
+  then slot 13), then placed by its slot 50 in the slider window's coordinates:
+
+      p  = CScrollbar_ValueToPoint(actual_slider, the limit)      0xA9E810 - see FINDINGS-scrollbar.md, section 4
+      x  = actual_slider.x + its less-end button's x + that button's width + 5 + (int) p.x - the icon's width / 2
+      y  = actual_slider.y
+
+  `(int)` is `cvttss2si`, a cut; the half width `cdq; sub; sar 1`, cut towards nought. The buttons are the scrollbar's
+  `+0x14C` (`slot 15` its place, `slot 61` its size); the slider's own place is its slot 15. **The 5 is a literal**
+  (`add si, 5` at `0x7F0B80`), not the knob's half width, so the marker's middle stands left of where the knob's middle
+  would be at the limit. The icon is declared before `actual_slider` in `country_production.gui`, and its picture
+  (`production_slider_limiter`, a `.dds` named `.tga`, 16 by 20) is a faint box with a 2-pixel line down the middle, the
+  bar's height: under the knob wherever the knob covers it - with America's cap of March 1936, 29.2 of 281 IC, always.
 - **`value` line:** always white (`GetValueColour`, `§W`). **`need` line:** always the text of `DISTRIBUTE`, with no figure.
 - **Tooltip:** empty (slot 5); the lock line `SLIDER_LOCKED_TOOLTIP` / `SLIDER_UNLOCKED_TOOLTIP` comes from the view.
 - **The slider is not greyed or disabled.** `BuildSliders` disables only a slider whose `+0x1090` entry is set, and neither

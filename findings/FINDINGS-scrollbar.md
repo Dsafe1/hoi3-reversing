@@ -107,6 +107,32 @@ held, the more presses each frame makes, and the faster the game draws, the fast
 second's holding at 60 frames a second makes 177 presses after the one the press made. `confirmed` for
 the arithmetic; the frame count is the running game's.
 
+## 4. A value's place along the bar (read 2026-11-29)
+
+`CScrollbar_ValueToPoint` (`0xA9E810`, rva `0x69E810`; the scrollbar in EAX, the out point and the value - a float -
+on the stack, `ret 8`, answers the out point) is what the production screen places its `limit` marker by
+(`FINDINGS-lendleaseslider.md`, section 5). `confirmed`:
+
+    least, most = the range object's (+0x48, slot 6) two ints, each / 1000.0
+    along bar (+0x23C set):   x = L * (value - least) / (most - least),  y = the float at +0x9C
+    up and down (clear):      x = the float at +0x98,                    y = L * (value - least) / (most - least)
+
+L, the room the knob moves in, is `CScrollbar_TrackLengthAcross` (`0xA9E6D0`) or `CScrollbar_TrackLengthDown`
+(`0xA9E740`), each with the scrollbar in EDI and the answer a float in XMM0:
+
+    across: the +0x1A0 button's x - the +0x14C button's width - the +0x14C button's x - the knob's (+0xA0) width
+    down:   the +0x14C button's y - the +0x1A0 button's height - the +0x1A0 button's y - the knob's height
+
+So across the bar **`+0x14C` is the left button and `+0x1A0` the right**, up and down `+0x1A0` the upper and `+0x14C`
+the lower; the observers the constructor binds `CScrollbar_LessPressed` and `CScrollbar_MorePressed` to stand at
+`+0x150` and `+0x1A8`, beside them - which button each observer is attached to was not read.
+
+**`+0x23C` is the file's `horizontal`**: the create (`0xB284C0`) pushes the declaration's `+0x184` - which
+`GuiType_scrollbarType_LoadKey` fills from `horizontal` through ParseInt - as the constructor's argument at
+`[ebp+0x60]`, stored at `0xA9DDA3`. The production sliders declare `horizontal = 1`. This settles the first half of
+the question below; the second - that with it set the press handler bound beside `+0x14C` adds - still turns on which
+button that observer belongs to.
+
 ## Kept as read, though they look odd
 
 1. **A repeat that grows without end** - each frame counts the whole time held - and a branch for a
@@ -119,9 +145,10 @@ the arithmetic; the frame count is the running game's.
 
 - **The key codes behind the input object's slots 10 and 12**: Shift by the maintainer's word, and
   Ctrl by the builders' tooltip if the gui's input object is the game screen's class.
-- **What `+0x23C` is.** The constructor copies it from an argument (`0xA9DDA3`); the production
-  sliders, which declare `horizontal = 1`, take away on their `leftbutton`, so it is not simply that
-  key. With it set, `leftbutton` adds.
+- **What `+0x23C` does to a press.** It is the file's `horizontal` (section 4, settled 2026-11-29; this said
+  until then that it was "not simply that key"). The production sliders, which declare `horizontal = 1`, take away on
+  their `leftbutton`; with it set, `CScrollbar_LessPressed` adds - so either that handler's observer is the right
+  button's, or the file's names are the other way round. Which button each observer is attached to was not read.
 - **What sets `+0x204` and `+0x208`** other than the constructor; nothing in the scrollbar's own code
   does.
 - **Which of the observer's nine events** are press, hold and let go, beyond what the handlers do.
