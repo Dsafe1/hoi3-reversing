@@ -1382,6 +1382,21 @@ A root agent's "slot 65" test is `mov al,1` (the folded body `0xA92590`) on `CAI
 - 'Eolo''s move; why the Far East got the smaller 5th Transport Squadron (likely when each theatre's tonnage appeared);
   which day each move happened, the saves being three and a half days apart.
 
+### F.10 The pride of the fleet (`CEU3AI_ChoosePride`, `0x499C80`), read whole on the listing (2026-11-29)
+
+`0x899C80` to the bare `ret` at `0x899E48`, for OpenHOI3. Called once, at `0x889A76` in ProcessAI, on the path of a
+country the AI runs, at its hour (`id % 24`), after `CEU3AI::CreateAgentsForTheatres` and
+`CEU3AI_BindAgentsAndAttachOrphans` and before the balancing. Over the country's units (`+0xBAC`, list order), each naval
+one (slot 16) and its sub-units (`+0x38`): **a ship with `pride` (`+0xA5`) set returns at once** (`0x899CFC jne
+0x899E38`) - nothing is named, whatever came before it; a ship whose definition (`+0x58`) has `can_be_pride` (`+0x39`)
+scores `(float)((float)(hull +0x178) / 1000.0) * 1000.0`, cut to float, `+ (float)extra_consumption (+0xCC)`, summed in
+double and cut to float; strictly above the best, from 0.0, it is kept - the first of equals. A ship kept gets a
+`CMakePrideCommand` (`0x899D91`) posted to the session's queue.
+
+**Against the saves**: `Germany1936_01_01_00` holds 15 prides, from the orders of battle; `_01_04_12` 16, the new one
+Italy's *RM Caio Duilio* (a battleship); `_04_20_03` the same 16. OpenHOI3's new game, Germany played, holds the same 16 on
+4 January, ship for ship (`OpenHOI3.SaveCheck replayload` writing the day's save).
+
 ## G. What puts the history's units under the theatres: the sort at the first AI pass
 
 *Reader G, read after A to F landed. It corrects A.2 step 10, A.6 and A.7's last row, and `FINDINGS-theatres.md` K and
