@@ -211,6 +211,12 @@ All three rows are 0x120 bytes. They are made in the outliner's rebuild: the lan
 
 Land rows have no such case.
 
+**Nothing makes a base row on purpose** (read on the listing 2026-11-29, for OpenHOI3). `CNavyMember::CNavyMember`
+(`0x6B0CA0`) and `CAirMember::CAirMember` (`0x6B28C0`) each have **one** caller, the rebuild (`0x6A66EF`, `0x6A694C`),
+and both push the unit being walked (`[ebp-0x2A0]`, `[ebp-0x2BC]`) with the province of its base or its own. So the
+no-unit case is reached only by a row whose unit later fails to resolve: it then answers as a base row (B.3, B.6, the
+click), and its `IsWanted` keeps it while its province has the base built (B.5) - a leftover row, not one built.
+
 Slot 12 answers the row's kind, as one shared "return a constant" body per value: land 4, fleet 5, air 6. For comparison, the other rows answer: combat 1, naval combat 2, allied objective 7, title 11.
 
 ### B.2 The name, `entry_text`
