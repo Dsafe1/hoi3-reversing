@@ -291,8 +291,23 @@ file under `common/countries`; Germany has ten. A template has its name at `+0x0
 (`+0x184`). `save_template` (`0x7E5FB0`) posts a `CChangeTemplateCommand` for that index
 with the design as it stands.
 
-**The files give twelve buttons and nothing hides the spare ones**: with ten templates the
-last two keep the `.gui` file's own text and have no handler.
+~~**The files give twelve buttons and nothing hides the spare ones**: with ten templates the
+last two keep the `.gui` file's own text and have no handler.~~ **Corrected 2026-11-29: there
+are no spare buttons.** That sentence was an inference from Germany's file having ten
+templates, written before `CCountry_CopyDefaultTemplates` (`0xD2740`) was read
+(`FINDINGS-savegame.md`, on `saved_templates`): the vector at `+0x148` is the file's
+templates **padded to twelve** with empty ones named `PW_TEMPLATE_<place>`, the place counted
+from nought. So the constructor's loop over that vector gives all twelve buttons the handler
+and a name, and the handler on an empty one empties the design and copies nothing in - which
+is how a place is chosen for `save_template` to keep a new design in.
+
+*Measured*, on the start-date save `Germany1936_01_01_00.hoi3`: each of its 101 countries'
+`saved_templates` holds twelve entries; Germany's are its ten and then `PW_TEMPLATE_10` and
+`PW_TEMPLATE_11`, and the rebels', whose file has no `default_templates`, are
+`PW_TEMPLATE_0` to `PW_TEMPLATE_11`. The localisation's keys count from one
+(`PW_TEMPLATE_1` "Template I" to `PW_TEMPLATE_12`), so an empty template's button reads one
+low - Germany's eleventh "Template X" - and `PW_TEMPLATE_0` has no text. Not watched in the
+running game for this correction.
 
 ### Ordering (`0x7E4B20 / 0x3E4B20`)
 
@@ -555,7 +570,9 @@ section said slot 37 until 2026-11-19, which is `BuildMessageDialogTooltip`.
   `Default`, `NO`), and `CTechStatistics::BuildEffectsText`.
 - **The two description builders**, `0x5AACF0` and `0x5AB2C0`.
 - **`CChangeTemplateCommand::Execute`**, and how a country that has no `default_templates`
-  comes by any.
+  comes by any: the start save shows it holding twelve empty ones (*Templates*, above), and
+  the one caller of the padding on record is the `default_templates` case, so a second way
+  to it was not read.
 - **Custom game mode** throughout.
 - **Why `accept` in the ship builder leaves `CountMaxUnitsStillBuildable` alone** when the
   brigade builder asks it: seen, not explained.
