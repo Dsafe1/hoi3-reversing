@@ -179,6 +179,20 @@ Rows of `convoy_queue` give `BuildConvoyEfficiencyTooltip(row, out)` for the row
 - **Not lend-lease**: for each good with daily > 0, separated by spaces, `CONV_SHIP_IRO` "Ships §Y$VALUE$§W $NAME$ every day." (VALUE = daily to one decimal, NAME = the good); if none, `NO_CONVOY_SHIP` "Nothing was shipped through this convoy in the previous day."; then a space and `CONV_EFF_IRO` "With this number of transports, the convoy runs at §Y$EFF$%§W efficiency." (EFF = efficiency x 100 / 1000, one decimal).
 - **Lend-lease**: `LEND_LEASE_CONVOY_DESC` (FROM = partner's country name, TO = owner's), newline, `LL_CONVOY_EFF_DESC` (PERC = efficiency x 100000 / 1000, two decimals), and under 1000 efficiency also `LL_CONVOY_EFF_LOW_DESC` (DAYS from `0xC7CE0`, not read); and where the player is not the owner, `LEND_LEASE_CONVOY_OWNER_DESC` "This convoy belongs to §Y$COUNTRY$§!, and it's up to them to manage it." as the tooltip's delayed half.
 
+  **Read 2026-11-29**, `confirmed`: the test is the convoy's **own lend-lease efficiency** (`+0xAC`,
+  `lend_lease_efficiency`) against 1000 (`cmp [edi+0xac], 0x3e8; jge` at `0x7FA9ED`) - not the efficiency
+  `LL_CONVOY_EFF_DESC` shows. **Every line here ends in `"\n"`**: the description and the efficiency each `line +
+  "\n"` (`0x15B57D0`, `std::string::operatorPlus` with the line on the left, `0x7FA817`, `0x7FA95F`), and the low
+  line likewise (`0x7FAA5C`). **`DAYS`** is `IntToString` of `CConvoy_LendLeaseRecoveryDays` (`0x4C7CE0`, rva
+  `0xC7CE0`, `ret 4`, the convoy on the stack, one caller `0x7FAA21`):
+
+      regain = LL_CONVOY_EFF_REGAIN                         (the defines' +0x9C block, +0x50)
+      x      = regain == 0 ? -1 : (1000 - lend_lease_efficiency) * 1000 / regain     (64-bit where it would overflow)
+      days   = x / 1000                                     (both cut towards nought)
+
+  So a part day is dropped: 0.805 at 0.01 gives 19, where the daily regain (`FINDINGS-convoys.md`) takes 20 days to a
+  whole, and a regain of nought gives 0.
+
 `convoy_button`, `create_*`, the `auto_*` boxes and the creation window's rows have no tooltip at all.
 
 ## 9. Keys
@@ -231,7 +245,7 @@ Rows of `convoy_queue` give `BuildConvoyEfficiencyTooltip(row, out)` for the row
 - What +0x300's dialog is (not this scope).
 - Whether a province's convoys vector being empty, for `canSupply`, is meant to test an unused port; that is what the code does.
 
-Frontier: `0x3C9530` (the persistent-reference builder FUN_7C9530), `0xC7CE0` (`LL_CONVOY_EFF_LOW_DESC`'s DAYS), `0x14A200`, `0x14A580`, `0x14A900` (clones); each command's slot 7 and its prototype constructor. CConvoyCreationWindow slot 0 (0x3DFDA0) is folded with CSpyMissionEntry and left unnamed.
+Frontier: `0x3C9530` (the persistent-reference builder FUN_7C9530), `0x14A200`, `0x14A580`, `0x14A900` (clones); each command's slot 7 and its prototype constructor. CConvoyCreationWindow slot 0 (0x3DFDA0) is folded with CSpyMissionEntry and left unnamed.
 
 
 # The go-to box
