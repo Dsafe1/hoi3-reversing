@@ -365,8 +365,26 @@ The texture is 64 by 32: two frames of 32, a green triangle and a red one, each 
 **When it shows.** `CUnit::ShowMoving` (`0x5C9E10`, `FINDINGS-movement.md`) sets
 `shows_arrow` (`+0x1B8`) on both of the avatar's counters and the avatar's own byte `+0x150`,
 and sets the arrow's frame to **0**, the green one, through `C3dVisibleObject::SetFrame`. It
-is not asked whether the unit is selected: every unit with a path has one. What clears it,
-and when the red frame is used, were not read.
+is not asked whether the unit is selected: every unit with a path has one.
+
+**What hides it, and the red frame** (read 2026-11-29), `confirmed`. Two small routines of the avatar's do the work:
+`CHoiAvatar_ShowArrow` (`0x84AF40`, the avatar in ECX, the flag in AL) writes the flag to both counters' `shows_arrow`
+and the avatar's `+0x150` where `+0x150` differs from it, and `CHoiAvatar_SetArrowFrame` (`0x84AF70`, the avatar in EDI,
+the frame in ESI) sets both counters' arrows to that frame (their slot 24). Their callers:
+
+- **`CUnit::ShowFighting`**, which `CCombatManager::CreateCombat` and `CCombat::AddUnit` call for a unit put into a
+  battle on either side, and `CInGameIdler::Enter` for every unit of a loaded battle: where the unit's order (`+0xB0`,
+  its slot 16) is **`support_attack`** (token `0x4E5`) and **`CUnit_IsInPlayersBattle`** (`0x5B4F00`) answers true, the
+  arrow is shown in **frame 1, the red one**; otherwise, where it was shown, it is hidden (`+0x150` and both
+  `shows_arrow` cleared inline, `0x5C7ACD..0x5C7AF6`).
+- **`CUnit::RebuildAvatar`**: the same test, and red where it holds, on the new avatar.
+- **`CUnit::AdvanceMovement`**, as the unit arrives (after `CUnit::AnnounceArrival`): hidden, and frame 0 set back.
+
+`CUnit_IsInPlayersBattle` (`0x5B4F00`, the unit on the stack, `cdecl`) walks the unit's battles (`+0x114`) and, for
+each, the attacker's and the defender's `countries` (`CCombatant +0x54`), answering true where the played country
+(`CCurrentGameState +0xC34`) is among them. So **the red pointer is a support attack in a battle the player takes part
+in**, on either side; any other unit's pointer goes as it joins a battle and stays gone until `ShowMoving` shows it again
+- a new path - so a unit that fought on its way marches on with none.
 
 **Which way it points.** `CUnit::FaceNextProvince` (`0x5CB520`, the unit in ESI) takes the
 unit point of the province the unit is in and of the next of its path - slot 30, which is
@@ -583,7 +601,7 @@ past 0x483FC4; the x87 path of the acos helper, taken as the SSE2 path emulated.
   `CCounterType +0x19C`).
 - **Who tells an avatar it is far away**, and the test against `counter_distance`.
 - **What `order` is set from** (`CCounterObject +0x1A8`).
-- **Of the arrow** (section 9): what hides it again, when its red frame is used, and why it is a seventh further from the
+- **Of the arrow** (section 9): ~~what hides it again, when its red frame is used~~ (read 2026-11-29), and why it is a seventh further from the
   counter on the screenshot than `offset`. `textureFile4` is loaded (`+0xB0`) and not read by the
   draw; and the `Rank` object.
 - **The province's port and air base icons**, which are how a fleet in port and a wing at

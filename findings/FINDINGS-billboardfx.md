@@ -247,7 +247,8 @@ which `ObjectLayer_Add` keys by the object's address, so the order is *likely* a
   exists that was not found.*
   It did, and they are offset.
 - Who sets a billboard's `+0x148` to 1 (`vMultiplier` 1.5), if anything does.
-- What hides a counter's pointer again, and when its red frame is used.
+- ~~What hides a counter's pointer again, and when its red frame is used.~~ Read 2026-11-29: joining a battle hides it,
+  or shows it red for a support attack in a battle of the player's; arriving hides it (`FINDINGS-counters.md`, section 9).
 - The type's slots 32 (hit test) and 33. The object's destructor.
 - ~~What the four naval counts count.~~ Answered 2026-11-07 (`FINDINGS-mapmodesrest.md`, 3.2): they are four yes/no
   flags, not counts, from the week's naval battles - convoys we sank, our convoys raided, we were attacked, we attacked.
