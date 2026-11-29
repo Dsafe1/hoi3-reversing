@@ -206,8 +206,70 @@ without logging it**, so a misspelt key is silent. Buttons also take `tooltip`, 
 
 **Not one of those keys is given a value** in any `.gui` file of Their Finest Hour's or of
 BlackICE's - every one is `""` or commented out (searched 2026-10-11). Every tooltip a player sees
-is made by code, chosen by the element's name or the window it is in. Who reads `+0x5C` and `+0x60`
-when the mouse is over an element was not read.
+is made by code, chosen by the element's name or the window it is in.
+
+### 8.1 `pdx_tooltip` is read back nowhere in the interface code (read 2026-11-29)
+
+**Every use of `+0x5C` and `+0x60` in the interface library is a store.** The search: a linear
+sweep of VA `0xA70000`-`0xB60000` for every instruction with a memory operand `[reg+0x5C]` or
+`[reg+0x60]`, base not `esp`/`ebp` - 546 hits, by function. **Positive control:** the two
+`CGuiType::LoadKey` stores are among them (`0xAC87AA` `mov [edi+0x5c], eax`, `0xAC8A82` `mov
+[edi+0x60], eax`), as are the type constructors' zeroing (`0xB2DAD7`/`0xB2DADA` and their
+neighbours). Every other hit in a gui-type function is a store, a vftable call (`mov edx, [ecx];
+mov edx, [edx+0x5c]; call edx` in GuiButton_SetSpriteType and SetDisplayObject) or another
+class's field (CEU3Gui::GetGuiType's vector, a checkbox's state). `CInGameIdler::GetElementTooltip`
+(`0x6C5290`) and its fallback (`0x6C43B0`) read `+0x5C` only as vftable calls (`0x6C5626`,
+`0x6C5833`). The lookup that fills the two fields (`0xA86E40`) has exactly two callers, both in
+LoadKey. So the localised entry is kept and nothing shows it. `confirmed` for the interface library
+and the element-tooltip path; **the game's own code below `0xA70000` was not swept**, and a screen
+reading its own declaration's `+0x5C` there would escape this search.
+
+### 8.2 A button's `tooltip`: a text box of its own (read 2026-11-29)
+
+`tooltip`, `tooltipText` and `delayedTooltipText` are the button declaration's `+0x120`, `+0x21C`
+and `+0x238`. **The type's create** (`GuiType_guiButtonType_Create`, slot 11, `0xB2C070`) hands
+GuiButton_Construct `tooltip` **as written** (`lea edx, [edi+0x120]`, `0xB2C1E5`) and the two texts
+**localised** - `0xB2E0D0` and `0xB2E1E0` each compare the field with `""` (`0x15B4945`) and, where
+it is not empty, `GetText` and `CInternationalizedText::Render` it. `confirmed`.
+
+**GuiButton_Construct** keeps the three at the widget's `+0xA0` (`tooltip`), `+0xBC` (the text)
+and `+0xD8` (the delayed text) (`0xB3FAD6`, `0xB3FAF5`, `0xB3FB14`). Then, **where `tooltip` is
+neither `NOTOOLTIP` (`0x15FF8C0`) nor `""`** - `String_Equals`, with case (`0xB403A2`, `0xB403D3`)
+- it asks the CGui (its fourth argument) through **slot 14**, `CEU3Gui::CreateTextBox`
+(`0xA7C8E0`), for a text box by that name, keeps it at **`+0x9C`**, hides it where shown (`+0xBC`
+of the box, its drawable's slot 14), moves it to the button's position **plus 30 across and 10
+down** (`add eax, 0x1e` / `add cx, 0xa`, `0xB40470`-`0xB40474`) and gives it the text. Otherwise
+`+0x9C` is null. `confirmed`.
+
+**`CEU3Gui::CreateTextBox`** looks the name up in the gui's type tree (`+0x34`, slot 1 - the tree
+`CEU3Gui::GetGuiType` walks, so the **top-level** declarations, case-insensitive) and builds a
+text box from the type (`0xB31BE0`, which constructs a `GuiObject_textBoxType`, `0xA87770`).
+**A name the tree lacks** takes `defaultTextBox` (`0x15FD9D8`, through the tree's slot 2) and sets
+its text to `"ERROR: The textbox didn't exist"` + the name (`0xA7C988`, `0xA7C9BB`). No file of
+Their Finest Hour's or BlackICE's declares a `defaultTextBox`; what a missing one then does was
+not read. Either way the box is pushed onto the gui's list at `+0x5C` and returned. `confirmed`.
+
+**Over the button** - `GuiButton_ShowOver`, slot 72: after the sprite's state, the clock at
+`+0x98` (made by the clock factory, `g_random_object`) is started where it reads nought (its slot
+1), and its time `e` (slot 5) decides:
+- **`0.5 < e < 2.0`** (`0x160A308` = 0.5, `0x160A360` = 2.0; `jbe` at `0xB40E66` and `0xB40E83`, the second half's at `0xB40F11`):
+  `SetText(box, +0xBC)`, the drawable's slot 62, the position again at the button's `+0x8C`/`+0x8E`
+  plus (30, 10), and **the box's slot 44 - `GuiObject_textBoxType::Show`** (`0xA87F10`: its
+  drawable's slot 13 where `+0xBC` is clear, then `+0xBC` = 1);
+- **`e > 2.0`**: `SetText(box, +0xD8)` and the position, **without** slot 44 - the box stays as the
+  first half left it;
+- otherwise nothing. `confirmed` off the comparisons.
+
+**Up, down and disabled** (slots 70, 71, 73) hide the box where `+0xBC` is set (drawable slot 14,
+`+0xBC` = 0); up also tells the clock its slot 2. Slot 14 of the button (`0xB41280`, hiding it)
+hides the box too, and slot 12 (`0xB41210`) hides it and frees it (its slot 12), clearing `+0x9C`.
+So the box is the **interface's** element, positioned on its own and drawn apart from the
+GuiTooltipText of section 7; nothing in `CInGameIdler::GetTooltip` knows of it. That the button's
+`+0x8C` is its place on the screen and not in its window is `inferred`, as for section 5's corner.
+
+**What this settles in `FINDINGS-guikeys.md`, section 1:** the scrollbars' end buttons carry the
+placeholders `Please add Text` / `Please add Text To the delayTooltip` and **show them nowhere** -
+their `tooltip` is `""`, so they have no box.
 
 ## 9. Where each screen's tooltips start
 

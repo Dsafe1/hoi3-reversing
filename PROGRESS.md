@@ -353,7 +353,7 @@ Definitions out of `common/` and the rest of the mod. Their `LoadKey` is the gra
 | `CEU3BitmapFont` | `CBitmapFont` |  | 8 | 1/6 | 15 |  | 126 | read |  |
 | `CEU3DialogGuiType` | `CWindowType` |  |  | 1/1 | 1 |  | 30 | placed |  |
 | `CEU3Graphics` | `CGraphics` |  |  |  | 6 |  | 2 | keys |  |
-| `CEU3Gui` | `CGui` |  |  |  | 3 |  | 3 | RTTI |  |
+| `CEU3Gui` | `CGui` |  |  |  | 4 |  | 3 | RTTI |  |
 | `CEU3SoundConfigurator` | `CSoundConfigurator` |  |  |  | 2 |  |  | keys | plumbing |
 | `CFactionModifier` | `CModifier` |  |  | 1/2 |  |  | 4 | RTTI |  |
 | `CFlagType` | `C3dObjectType` |  |  | 1/1 | 1 |  | 1 | placed |  |

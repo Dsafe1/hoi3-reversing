@@ -64,9 +64,10 @@ creates.
 (`listboxSliderButton`, `ds_SliderButton`, `aggro_SliderButton`). Each sets its own sprite, and the slider's
 tooltipText/delayedTooltipText are `""`. **So the only effect is that the end buttons' tooltipText and
 delayedTooltipText become the two placeholder strings.** Confirmed for the declaration.
-- *Not settled:* whether a tooltip ever shows them. The end buttons are built through 0xB2C4C0, which passes the
-  localised tooltipText/delayedTooltipText (0xB2E0D0/0xB2E1E0) to the button; whether the in-game tooltip code shows
-  them was not read.
+- **Settled 2026-11-29: no tooltip ever shows them.** The end buttons are built through 0xB2C4C0, which passes the
+  localised tooltipText/delayedTooltipText (0xB2E0D0/0xB2E1E0) to the button; a button shows the two only in a text
+  box of its own, made where its `tooltip` names one, and the end buttons' `tooltip` is `""`
+  (`FINDINGS-tooltips.md`, section 8.2). This said "not settled" until then.
 - **For a reimplementation:** the rule is field-wise. An empty sprite, tooltipText or delayedTooltipText is taken from
   the named sibling in the same container, then from that one's parent, and so on. Position and every other key are
   never inherited. A chain ending with a tooltip text still empty fills in the placeholder.
