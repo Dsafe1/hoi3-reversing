@@ -18,7 +18,7 @@ slot 4, which sets fifteen text boxes, the flag, the country name and the speed 
 frame; every resource figure is the stockpile truncated to a whole number behind a colour
 escape chosen from the day's ledger - red when more goes out than comes in even with trade,
 yellow when only trade covers it, green otherwise; `ic_number` is three plain integers,
-wasted / used / before the resource cap; `leadership_number` is not leadership but the
+wasted / base / total (corrected 2026-11-29, section on `ic_number`); `leadership_number` is not leadership but the
 **officer ratio**, red under 50% and yellow under 90%; `espionage_number` is the spies not
 yet placed, capped in print at `99+`; and `diplomacy_number` works out a colour and then
 **throws it away**, appending it to a string that has already been used.
@@ -147,15 +147,26 @@ Checked against the live strings: `§G3804`, `§G1906`, `§G951`, `§R1870`, `§
 
 Three integers and two colours, built at `0x6CA5EC`..`0x6CA872`:
 
-    {§R if wasted > 0, else §G} wasted / {§R if before_cap > used, else §G} used / before_cap
+    {§R if wasted > 0, else §G} wasted / {§R if base > total, else §G} base / total
 
 - `wasted` is `CCountry::GetAvailableIC` - IC a slider has been given and does not need.
-- `used` is `CCountry +0x604`, `TotalIC`.
-- `before_cap` is `CCountry +0x60C`, `max_ic`, the day's IC before the resource cap.
+- `base` is `CCountry +0x60C`, `max_ic`: the provinces' IC summed, whole and unscaled (the tooltip's "Base IC").
+- `total` is `CCountry +0x604`, `TotalIC` (the tooltip's "Available IC").
 
 All three go through `_itoa`, so `TotalIC` and `max_ic` are **whole numbers here, not
 thousandths** - which the dissent step agrees with, multiplying `+0x604` by 1000 before
 handing it on. Live: `§R10/§G21/21`.
+
+**Corrected 2026-11-29: the last two are base, then total.** This said `used / before_cap`,
+`+0x604` before `+0x60C`, read off the order the two are **converted**: `+0x604` goes through
+`_itoa` first (`0x6CA785`..`0x6CA7CF`, into the string at frame `+0x34`) and `+0x60C` second
+(`0x6CA7D8`..`0x6CA825`, into `+0x74`). They are **joined** the other way:
+`std::string::operatorPlus` at `0x6CA83F` takes `+0x74`'s string and the `/` at `+0x14`, and
+the one at `0x6CA85A` adds `+0x34`'s after it. The live string above could not tell them
+apart, its two figures being equal. **The maintainer's screenshot of the original** - Germany,
+1 January 1936 - reads `77/144/201`, its tooltip "Base IC: 144. Available IC: 201", and 144 x
+1.40 (technology +10%, Silent Workhorse +5%, War Economy +25%) is 201.6: the base is the middle
+figure. The colour test was right as read (`cmp [+0x60C], [+0x604]`), and it colours the base.
 
 ### `DateText`
 
