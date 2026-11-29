@@ -384,6 +384,34 @@ word.
 
 ---
 
+## 5. How an overlapping-elements box lays out its row (read 2026-11-29)
+
+Read for OpenHOI3, whose plain reading of the declaration let BlackICE's seven "Gained practicals" run out of their
+frame where the original's fit (the maintainer's screenshot). The live box's table is `0x16013D8` (no RTTI; the
+record's `GuiObject_OverlappingElementsBoxType`). Its slot 30 (`0xAB9770`) appends an element (the division
+designer's `on_complete_entry`s, `0x7E6A4D`); **slot 57 (`0xAB9180`, `OverlappingBox_Arrange`) places them** [exe]:
+
+- nothing where slot 50 (the count) is under 1 or the box is not shown (`+0x43`);
+- `W` the box's width (`+0x50`), `w` **the first element's width** (its `+0x1C` part's slot 5, a short), `sp` the
+  type's spacing (`[+0x64] +0x98`, an int), `n` the count;
+- **step** = the smaller of `float(w + sp)` and `float((W - w) / n)` - in double from the floats, kept as a float;
+  where the shared figure is the larger the natural one is taken, so a tie takes the shared. **Shared by `n`, not
+  `n - 1`**: the row closes up before it would overrun, as soon as `n (w + sp) > W - w + n sp`;
+- an origin from the box's orientation fields (`+0xBC`, `+0x58`, `+0x5C`, `+0x60`) - not followed here;
+- by `format` (`+0xB8`, the type's `+0x94`, which its LoadKey `0xB2A570` sets from token `0x71`: `centre` 0x74 - or
+  token 0x31, unnamed in the static table - to 0, `right` 0x73 to 1, `left` 0x72 to 2, **not the text boxes' left 0,
+  right 1, centre 2**): **0, centre**, x += `(int)(W x 0.5 - (n x step + 0.5) x 0.5)` (the 0.5 is the double at VA
+  `0x160A308`); **1, right**, x += `(int)(W - w + sp)` and the elements are walked **from the last back**; 2, left,
+  nothing;
+- element `i` (from 0, in the walk's order) at `x ± (int)(i x step + 0.5)` - added for centre and left, taken off for
+  right - and the origin's y, through its `+0x1C` part's slot 2.
+
+BlackICE's `on_complete_box` (255 wide, `format = centre`, `spacing = 3`, entries 32 wide) with seven practicals: step
+`223 / 7` = 31.857 (not 35), places 15, 47, 79, 111, 142, 174, 206. The maintainer's screenshot steps 30.3 at a scale
+of about 0.95 (its 24-pixel icons measure 23), which is 31.86 at full size.
+
+---
+
 ## What is not established
 
 1. **`CWindowType +0x148`.** Inherited from the parent type through ECX and stored; the window

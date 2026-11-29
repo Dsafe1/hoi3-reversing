@@ -195,6 +195,15 @@ name. A template is copied in as its file has it, unsorted. `confirmed`
 for each: `name`, `counter_type` as above, `counter_size` frame 1, and `cancel`, whose
 handler (`0x7EC900`) takes that one out of the list.
 
+**`counter_size` gets a second call, missed until 2026-11-29**: after the frame (the icon's slot 18, `0x7EC872`), the
+element is found again and its drawable's (`+0x88`) slot 76 called with nothing (`0x7EC8A6`..`0x7EC8C2`). On a
+`CShieldObject` that slot (`0xABAFC0`) asks the object's type (slot 91) and calls the type's slot 24 -
+`CSpriteType::SetAlwaysTransparent` on `CMaskedSpriteType`'s table - and `C2dObject`'s slot 76 is a bare `ret`. What
+a plain sprite's slot 76 does was not read: its table has no RTTI. **Nothing read here hides the element**, yet
+BlackICE's frame 1 is a boxed "III" over every brigade, which the maintainer reports the original does not show
+(2026-11-29). *Not established*: what hides it, if it is hidden - the plain sprite's slot 76, a draw order, or
+something outside this constructor.
+
 ### The design, worked out (`0x7E6160 / 0x3E6160`)
 
 Called after every change. For each brigade it makes a regiment of the type with every
