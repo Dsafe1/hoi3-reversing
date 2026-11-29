@@ -231,6 +231,13 @@ it, so a click on the portrait opens the window where the button cannot be press
 that an icon's click reaches its observers as a button's does, `CIcon` deriving from `CButton`. Then `leader_types`'
 frame is the leader's type plus 1 - the null leader's 0 gives frame 1.
 
+*Read on the listing 2026-11-29, for OpenHOI3* (`0x76D54D`-`0x76D814`): the order above holds. The expeditionary test
+(`0x76D54D`) disables and falls through to the retreat test (`0x76D5A3`); retreat disables and leaves (`jmp
+0x76D826`); a battle, a fleet off land (`+0x22` of the province's template zero), an enemy controller
+(`CCountry::IsEnemyTag`, `0x76D729`), a land unit whose army has `+0x300` (aboard a fleet, `0x76D77E`) or `+0x304`
+(aboard an air unit, `0x76D7BD`) each disable and leave through `0x76D814`; otherwise the button is enabled
+(`0x76D7ED`). `+0x300` and `+0x304` are the recorded carried-by fields, so the aboard test is `confirmed`.
+
 ## Not established
 
 - `0x73AF60`, which the unit panel's second event on `leader_button` hands the unit's leader to.
