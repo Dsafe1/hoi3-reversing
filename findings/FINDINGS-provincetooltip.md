@@ -145,9 +145,30 @@ Today's drawn and throughput (`+0x1A8`, `+0x1F8`), every figure to two places.
    whole number; the range its definition's `+0x148`, to no places.
 2. **A fleet selected, with a base**: the same, with the distance by sea
    (`CMapProvince::NavalDistanceTo` to the base, to no places).
-3. Outside the air and naval map modes, the player's and its allies' objectives on the province,
-   `OL_AO_THEY_REQUEST` / `OL_AO_WE_REQUEST` with `OL_AO_DEFEND` / `OL_AO_ATTACK`; read for its
-   keys only.
+3. **The allied objectives on the province, in every map mode but the air and the naval.**
+   `ProvinceTooltip_TestAirNavalMode` (`0x49CF8B`) asks the mode once more and jumps past the
+   whole part for 18 or 19 (`cmp eax, 0x12` / `cmp eax, 0x13`, to `0x49DB3F`). **Read whole
+   2026-11-29** (until then: "read for its keys only"); `confirmed`. Two loops over 0x14-byte
+   records, each record a province (`+0`) and a vector of country ids (`+4`/`+8`), both taken at
+   the played country's id (`[esp+0x3c]`, from `CCurrentGameState +0xC34`):
+   - **asked of us**, `CGameState +0xB9C[player]` (`FINDINGS-aifields.md`, section 1, has the
+     twins): each record whose province is this one (`== [province+0xC8]`) and whose vector is not
+     empty gives `"\n"` (`0x15B57D0`), the countries, `GetText(OL_AO_THEY_REQUEST)`;
+   - **asked by us**, `+0xBAC[player]` from `0x49D561`: on the same test, `"\n"`,
+     `GetText(OL_AO_WE_REQUEST)` (`0x49D5CE`), then the countries;
+   - **the countries**, each `"§Y"` (`0x15B5C54`) + `CountryNameOfCountry` + `"§W"` (`0x15B6700`),
+     and before the i-th of n where i > 0: `" " + GetText(AND) + " "` (`0x15B4E94` either side)
+     for the last, `", "` (`0x15B89F4`) otherwise;
+   - **then** `GetText(OL_AO_DEFEND)` where the faction (`CCountry +0xD8`) of the province's
+     controller - `[provinces_begin + id*4] +0x338`, the controller's id, through the country
+     database - is the played country's, else `OL_AO_ATTACK` (`0x49D350` and `0x49D8EC`). A
+     country in no faction points at the shared singleton, so **two in none compare equal**;
+   - **and** `"§Y"` + the province's name (its vftable's name slot, `call edx` at `0x49DADB`) +
+     `"§W."` (`0x15BE90C`).
+
+   The loops step 0x14 (`0x49D510`, `0x49DB30`) and test every record, so the part is one line
+   per matching record - one per province in practice. It is the outliner's two objective texts
+   word for word (`FINDINGS-outliner.md`, C.4).
 4. **A province selected, other than this one**: `"\n" + PROV_DISTANCE_FROM` with `DIST` the
    distance between the two (`DistanceBetweenProvinces`) and `FROM` the selected province's name.
 
