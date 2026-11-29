@@ -199,6 +199,37 @@ and marks the event handled (`+0x18`). The edge tests move **12** steps. The scr
 `min(seconds, 0.2) × scroll_speed/100 × 12 × height/40` (`0x63C74D`..`0x63C7BD`). That "seconds" is seconds is inferred
 from the 0.2 cap; the timer's unit was not read.
 
+### 7.1 The arrow keys and the edges, read in full (2026-11-29)
+
+Read for OpenHOI3's `scroll_speed`, off `0x63CCF0`..`0x63CFB5` [exe]:
+
+- **The step.** `float(float(scroll_speed / 100.0 × seconds) × 12.0 × height / 40.0)`: the seconds held at or under
+  0.2 (compared as a double with `0x160A260`, then the float at `0x171618C`), the height the current one (`+0x348`),
+  not the one wanted. At `scroll_speed` 50 that is `0.15 × seconds × height` map units.
+- **The arrow keys** are skipped where there is no event list, while the middle button is held (mouse slot 13), and
+  where an object the in-game screen answers (game state `+0xBE8`, its slot 14, then that object's slot 26) gives
+  non-zero - not followed, *inferred* the interface holding the keyboard. Otherwise the frame's event list is walked,
+  and for every event of kind 1 (`+8`) whose `+0` or `+4` is not nought, each arrow held (keyboard slot 9) moves the
+  look target by **6 steps** (the double at `0x160A590`, 6.0): Up `y +`, Down `y −`, Left `x −`, Right `x +`, and the
+  event is marked handled (`+0x18`).
+- **Each moves at most once a frame.** Three local flags: one for Up, one for Down, and **one that Left and Right
+  share** - so with both held Left moves and Right does not, while Up and Down held together cancel.
+- **So a held arrow moves the map only on the frames a key-down arrives.** The window procedure queues the key downs
+  it claims (`KeyEvent_IsNavigationKey`: the arrows among them) and the characters it does not, and Windows repeats a
+  held key's `WM_KEYDOWN`: a press moves once, then nothing until the repeat begins, then once on each frame a repeat
+  lands. Any other key's event that frame moves a held arrow too. *Derived*, not observed: at the default repeat
+  (about thirty a second, after about half a second) and sixty frames a second a held arrow moves on every other frame,
+  `6 × 0.15 × height / 60` a move at `scroll_speed` 50 - about 0.45 × height a second, half a screen.
+- **The edges** run whatever the keys and the drag did, each by itself: the pointer's `y < top + 6` moves the target
+  `y` by **+12 steps** (the double at `0x160AA48`, 12.0), `y > bottom − 6` by −12, `x < left + 6` `x` by −12,
+  `x > right − 6` `x` by +12. A corner moves both axes their whole step; nothing shortens a diagonal. At `scroll_speed`
+  50 an edge moves `1.8 × height` a second, about two screens.
+- What moves is the **target**; the camera eases to it by 0.197 a frame (section 2), or at once with
+  `use_legacy_camera`. The target's `y` is held to `[+0x320, +0x314]` after the edges.
+
+Whether the view's right and bottom (`+0x32C`, `+0x330`) are its last pixel or one past it was not read, so the far
+edges are five or six pixels wide.
+
 ## 8. The wheel's source, and one oddity
 
 `CDirectInputMouse::Poll` (`0xB4E780`) stores the poll's lZ into `+0x84` as it stands, not summed (`0xB4E81B`), and adds
