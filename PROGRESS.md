@@ -572,7 +572,7 @@ Objects the game makes and never persists: managers, caches, the AI.
 | `CMinisterItem` | `CStandardlistboxItem` | 0xE0 | 8 |  | 6 |  | 22 | read |  |
 | `CModifierDefinition` |  |  | 5 |  |  | CModifier.hpp | 143 | read |  |
 | `CModifierEntry` |  | 0x8 | 2 |  |  |  |  | part |  |
-| `CMultiCancelPrompt` | `CEU3Dialog` |  |  |  |  |  |  | RTTI |  |
+| `CMultiCancelPrompt` | `CEU3Dialog` |  |  |  | 1 |  |  | RTTI |  |
 | `CMultiplayerHandler` | `CSessionInfoObserver` |  |  |  | 1 |  |  | RTTI |  |
 | `CMultiplayerMenuView` | `CFrontEndView` `CSessionInfoObserver` | 0x350 | 16 |  | 16 |  |  | read |  |
 | `CMusic` |  |  |  |  |  |  |  | RTTI |  |

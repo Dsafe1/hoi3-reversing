@@ -259,6 +259,31 @@ ahead at full speed.", `PEN_PARTIAL_PROGRESS` "...only progressing at §Y$PERC$%
 | `non_prio` (`0x7F70F0`) | +1, one place back |
 | `max_non_prio` (`0x7F71A0`) | +2, to the back |
 
+#### A.5.1 Cancel, and Ctrl on it (read 2026-11-29)
+
+Read for OpenHOI3, after a player found Ctrl on `cancel` doing nothing there [exe]:
+
+- **Without Ctrl**: `DefaultConfirm` with `CONFIRM_CANCEL_CONSTRUCTION_TITLE` "Cancel Construction?" and `_DESC` "Are you
+  sure you wish to cancel this construction?", carrying one `CCancelUnitConstructionCommand(the player's country, the
+  line's id)` - built by `CCancelUnitConstructionCommand_Construct` (`0x5484B0`, rva `0x1484B0`, `ret 0x14`: the object,
+  then the tag's two dwords and the id's two) - posted on Ok.
+- **With Ctrl** (the in-game screen's `+0x1C` slot 12): every line of the player's queue whose progress (`+0x38`, days
+  of work done) is **no more than this line's** and of the same kind - the three construction classes answer slots 15,
+  16 and 17 differently (`CBuildingConstruction` yes/no/yes, `CConvoyConstruction` no/yes/yes, `CMilitaryConstruction`
+  yes/yes/no, by `vtable.py`), so building, convoy or unit - and, for a building, **the same building** by index; for a
+  convoy, the same `+0x58`, the escorts byte (its own `status` key); for a unit, **the same brigade types in the same
+  order**. The pressed line is among them, its progress being its own, and so are lines in any province.
+- **Two or more** open a `CMultiCancelPrompt` (`0x7F13B0`, rva `0x3F13B0`: the lines in ECX, the screen in EDX, the
+  object on the stack, `ret 4`) - `DefaultConfirm` again, **with no title set**, so the file's empty `Title` stands, and
+  `Description` = `CANCEL_MULTI_CONSTRUCTIONS_PROMPT` "Are you sure that you want to cancel §Y$NUM$§! constructions?",
+  `$NUM$` the count. **One** - the pressed line alone - falls back to the plain confirm.
+- **The prompt's Ok** is its slot 5 (`0x7F1680`, rva `0x3F1680`), overriding `CEU3Dialog`'s `Close`: for each line, in
+  the order gathered (the queue's), the id is resolved again (`FindPersistentById`), and **only where the line still
+  exists** a `CCancelUnitConstructionCommand` is built and posted; then `+0x64` is set, the dialog closed. That slot 5 is
+  Ok rather than Cancel is *inferred* from the base's slots 5 and 6 both closing and from what this one does.
+- The tooltip's delayed half already says it: `CANCEL_MULTI_CONSTRUCTIONS_DESC`, "CTRL + LMB to cancel all
+  constructions of the same type with progress equal to or less than the selected one."
+
 ### A.6 Against the savegames
 
 The scratch `oracle.py` predicts each line's cost and days from the save's own figures: the category practical,
