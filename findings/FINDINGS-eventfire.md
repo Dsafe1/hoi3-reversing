@@ -416,7 +416,7 @@ C is the scope's country, or **the controller of its province where it has none*
 | `THISCOUNTRY` | the name of THIS's country | THIS has a country |
 | `FROMCOUNTRY`, `FROMCOUNTRY_ADJ` | FROM's name; FROM's adjective, localised | the scope has a FROM country |
 | `COUNTRY`, `COUNTRYNAME` | C's name, the two the same | C exists |
-| `MONARCHTITLE` | C's government's slot 15, localised | C exists |
+| `MONARCHTITLE` | C's government's slot 15 with both flags off - the plain localised `<government>_ruler`, as a message's - passed through `GetText` once more (`0x9C3C98`-`0x9C3CB4`, read on the listing 2026-11-29) | C exists |
 | `COUNTRY_ADJ` | C's adjective, **not passed through `GetText`** | C exists |
 | `CAPITAL` | the name of C's capital | C exists |
 | `LAND_`, `AIR_`, `NAVAL_` + `LOSER_LOSSES`, `WINNER_LOSSES` | the game state's last-battle figures | always |
