@@ -129,10 +129,33 @@ PLAYER is the lagging player's name + ` (@` + his tag + `)`, so the line draws h
 - **`FINDINGS-console.md`**: "the chat box was not read for slash commands" - the channel chat has eleven; none is a console command.
 - The player chat message is persistent type 0xCF (token `standardchatmessage`), the system message 0x12D, the addressed message 0x12E, the country message 0x152 (`countrychat`).
 
+## 8.1 A line that comes, and the inbox's alert (read 2026-11-29)
+
+Read for OpenHOI3's blinking inbox button. A pattern scan of `.text` for every byte store to `[reg + 0x106]`
+finds four: `BaseChat_Construct` (`0xA92970`) and `BaseChat_Build` (`0xA93598`) store a nought register, `BaseChat_Open`
+(`0xA932A6`) 0, and **only `0xA941BE` stores 1**. Its function, **`BaseChat_ReceiveLine`** (`0xA94180`, rva `0x694180`,
+`ret 0x18`, the chat in EAX; the name is ours), is the one place a user's line enters the chat; its one caller is slot
+6, the `Execute`, of a command table with no RTTI at VA `0x15FF32C` (`0xA98D00`), which hands it the global chat
+(`0x1A857E8`) and the command's fields (`+0x3C` the text, `+0x58`..`+0x68`). `confirmed` off the listing:
+
+- **A line of channel −1 is a whisper.** Nothing happens unless the local user (`+0xA4`) is its sender or its
+  recipient. **Where the local user is the recipient**, the reply target (`+0x100`) becomes the sender, and **where
+  `chat_window` (`+0x30`) is not shown (its `+0x5B` clear) the alert is set** (`0xA941B8`..`0xA941BE`). Then the line
+  goes, through `BaseChat_AddLine`, **into every channel of the chat's list** (`+0xC8`, 0x54-byte records,
+  `0xA941F0`..`0xA94214`) - the sender's own copy too, written "To NAME" by `AddLine`.
+- **Any other line** goes to the channel of that id (`+0x34` of a record), or the list's first where none has it, and
+  only where the local user is among that channel's members (`+0x20`..`+0x24`), through `0xA94CC0` and
+  `BaseChat_AddSystemLine`. It never touches the alert.
+
+So **the inbox button blinks for a whisper that came while the chat was closed**, until the chat is opened
+(`BaseChat_Open`). `BaseChat_Update`'s blink (`0x6935F0`), read again: the timer `+0x11C` gains the frame's seconds,
+is held to 0..10 ([`0x171DBB0`] = 10.0), then brought down by whole seconds while above 1.0; with the alert set the
+button shows frame 1 while the timer is under 0.5 ([`0x15AB304`]) and frame 2 otherwise.
+
 ## 9. Not established
 
 - **Every slash command's body** (`0x6950F0` and `0x695B80`..`0x696D40`), and so `/whisper`, `/me`, `/roll`, `/create`, `/invite`, `/kick`, `/ban` in detail, including who may kick.
-- **The channel chat's commands**: their Execute bodies, the sync on joining (`chat_sync`, `chat_request_sync`), who sets `synced` (+0xDC) and `alert` (+0x106), and whether a sender sees its own line before the command returns.
+- **The channel chat's commands**: their Execute bodies but the line's (8.1), the sync on joining (`chat_sync`, `chat_request_sync`), who sets `synced` (+0xDC), and whether a sender sees its own line before the command returns. ~~Who sets `alert` (+0x106)~~: section 8.1. Which class the table at VA `0x15FF32C` is (no RTTI), and what `+0x58`..`+0x68` and `BaseChat_ReceiveLine`'s first and fifth arguments are.
 - **The channel chat's line format in full**: order of clock and name, colours, the row limit of `chat`, how `channels` and `users` are laid out and what a click on `select`, `close`, `whisper` and `kick` does (`0x6937F0`, `0x693A10`, `0x697800`..`0x6986F4`).
 - **Whether Tab on `close` also fires** after the chat's own Tab handling, and the order of the chat's input routine against the interface's input pass (`0x251B00`).
 - Which key prefills `/reply `, and the Backspace arm of `BaseChat_HandleInput`.
