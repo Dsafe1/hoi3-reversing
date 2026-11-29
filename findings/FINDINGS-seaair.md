@@ -570,9 +570,18 @@ building of the province from index 1 up (`CMapProvince +0x310`):
     name, placed at the building's position (CProvinceTemplate +0x258[index]) less the label
     point, raised by the building's nudge (+0x268[index]) - written to the picture's local transform after its world was
     computed, so *inferred* to have no effect on screen (`FINDINGS-billboardfx.md`, Not established); a building type with +0xDD set
-    (port) whose position is more than the constant at 0x15BED10 east of the naval base
-    position has the byte +0x14A set on its picture - which on a plain billboard has no visible effect
+    (**`orientation`**, not `port`) whose position's third float lies past the naval base position's
+    has the byte +0x14A set on its picture - which on a plain billboard has no visible effect
     (`FINDINGS-billboardfx.md` 2)
+
+  **Corrected 2026-11-29** (this said "+0xDD (port)" and "more than the constant east"): `CBuilding::LoadKey` writes
+  `+0xDD` for token `0xBF`, which the token table names **`orientation`** (`add esi, 0xdd` at `0x4B69E5`; `+0xDC` for
+  `0x1D9`, `confirm`); the test at `0x63FB85..0x63FBD4` is `position[+8] - GetNavalBasePosition()[+8] > 0.0` (the float
+  at `0x15BED10` is 0.0), each position's third float. Only `coastal_fort` declares `orientation = yes` in either
+  install's `buildings.txt` (beside `port = yes`). **So what `orientation` does is set the flip on the coastal fort's
+  picture where it stands past the naval base on that axis - and the flip never reaches the screen**: a coastal fort's
+  picture is never turned. `confirmed` for the key and the test; the flip's want of effect is section 2 of
+  `FINDINGS-billboardfx.md`'s.
 
 The pictures are kept at `province graphics +0x40`, by building index; two more at `+0x7C` and
 `+0x80` are the `large_air_base` and `large_naval_base` ones.
@@ -715,8 +724,8 @@ moves it hour by hour by `FINDINGS-movement.md`'s march, and sets it against the
   or remakes an arrow at `CUnit +0x190` towards a province `0x5CB830` picks, for the player's
   units and his allies'. Probably the arrow to a mission's target.
 - **The owner area's slot 0**, still.
-- **Of the building pictures**: what `+0x14A` does to one (a mirrored picture is a guess), the
-  `orientation` key of a coastal fort, at what distance the large pictures replace the small,
+- **Of the building pictures**: ~~what `+0x14A` does to one, the `orientation` key of a coastal fort~~ - nothing on
+  screen, and the flip it sets (section 6, settled 2026-11-29); at what distance the large pictures replace the small,
   and the order two overlapping pictures are tested in - `buildings.txt` says in a comment
   that it is the order of that file.
 - **What an air unit's slot 26 figure is**, which sends it home in step 4 of section 3.
