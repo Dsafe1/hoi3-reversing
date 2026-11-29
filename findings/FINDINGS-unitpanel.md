@@ -243,6 +243,15 @@ reach is its first brigade's `CSubUnitDefinition +0x180` times the define for it
 (`RADIO_CORPS_LEADER_DISTANCE` and its three siblings), and the distance is between the two
 provinces' bounding-box centres. It answers true as soon as one link is out of reach.
 
+
+**`unitbase` for a land unit, read on the listing 2026-11-29** (`0x7596B5`-`0x759834`, for OpenHOI3): slot 15 (IsLand)
+true, the province is `supply_depot_id` (`+0x48`) of the province the unit stands in (`+0x130`) - its depot, not a
+capital - looked up in the game state's province table (`+0xB8C`); in arcade mode (`+0xC9C > 0`) the owner's acting
+capital instead; then where the unit's army (slot 9) is aboard a fleet (`CArmy +0x300`) that fleet's home base
+(`+0x98`, through its slot 0), and **after it** where aboard an air unit (`+0x304`) that one's - so the plane's wins.
+The name is written where that province's controller answers `CCountry::IsFriend(unit's owner, access 1)`; a depot of
+0, a province drawing on nothing, is province 0, which nobody holds, and gives ` ???`.
+
 ## 6. The order: `CCurrentOrdersEntry`
 
 Constructor `0x752710`, update `0x752880`: the instant text box `orders` takes
