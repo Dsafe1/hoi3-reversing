@@ -172,6 +172,22 @@ reading of its fifteen pools stands (`FINDINGS-uinumbers.md`, section 5). What i
    the giver's tag + its name + the amount and `LEND_LEASE_MAX_VALUE`, each to three places, the
    amount held to the giver's maximum.
 
+   **Read to the byte 2026-11-29**, for OpenHOI3's building it:
+   - **The test** is `CCountry::HasActiveLendLeaseFromAnyone` (`0x508970`, registered to Lua under that name; its
+     one direct caller `0x6CD2BE`): the count of
+     **`lend_lease_from_values`** (+0x6C8, 12-byte entries, `imul 0x2AAAAAAB; sar edx, 1`) above nought - **today's**
+     list, while the lines walk **yesterday's** (+0x6D8, counted the same way at `0x6CD369`-`0x6CD38D`). So a giver
+     that began since the receiver's last day is not yet named, and one that stopped since is still named while
+     another gives.
+   - **`VAL`** is `lend_lease_income_yesterday` (+0x6EC) through `FormatFixedPoint` with **nought places**
+     (`push ebx` at `0x6CD2CB`, `ebx` nought throughout) - the whole IC, which it always is. The `"\n"`
+     (`0x15B57D0`) goes **before** the line (`std::string::operatorPlusChars`, the literal on the left, `0x6CD31D`).
+   - **Each giver**: entry +0 is the tag, +4 its id, +8 the amount. `CCountry::GetMaxLendLease` of the giver
+     (`0x6CD3E6`), and the amount held to it (`cmp; jle` at `0x6CD3EF`). The line is
+     `"\n- @"` (`0x15B513C`) + the tag + `" "` + `CountryNameOfTag` + `" "` + the amount + `" "` +
+     `LEND_LEASE_MAX_VALUE` with `MAX` the maximum - the three `" "` are `0x15B4E94`, the two figures
+     `FormatFixedPoint` with **3** places (`push 3` at `0x6CD43E` and `0x6CD48D`). `confirmed`.
+
 ## 5. Dissent: `BuildDissentTooltip` (`0x4F99C0`)
 
 `Hoi3CString* __stdcall (CCountry*, Hoi3CString* out)`, `ret 8`. `confirmed`:
