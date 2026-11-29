@@ -125,6 +125,33 @@ So either `gap` is not the box's `spacing` or the reading of where each entry go
 the `(gap - 1) * entries` in the total is at least a sign that the gap is not simply added.
 Not followed up in the bytes. OpenHOI3 lays that list out touching, from the screenshot.
 
+### 3a. Read on the listing (2026-11-29, for OpenHOI3's panel)
+
+`0xA8E390`-`0xA8E7A9` and the tail to `0xA8E9FC`, with `GuiListBox::UseEntryHeights` (`0x679320`). The shape above
+holds, now `confirmed`, with these particulars:
+
+- **The share.** The scrollbar's value is asked through its range object (`+0x48`, slot 4, a float) only where the box
+  has a scrollbar (`0xA8E430`); with none it is **0.0**. `UseEntryHeights` sets the byte and, where there is a bar,
+  gives it value `floor((0 + 0.0005) x 1000)` = 0 and a range from 0 to `floor(1000.4999)` = 1000 with a step of
+  `floor(10.5)` = 10 (`0x67933D`-`0x6793EE`) - **a share from 0 to 1 in hundredths, at 0, which for a bar that runs
+  up and down is its top**. `Layout`'s tail sets a range only in rows mode (`0xA8E940 cmp [esi+0x13e]; jne`), so the
+  heights' range is that one throughout.
+- **Fits** (`total <= height - border`, `0xA8E464`): the bar hidden where `+0x138` is set (`0xA8E6EF`), and every entry
+  placed at `y += gap` then `y += height`, from y = border, and shown (`0xA8E710`-`0xA8E74A`).
+- **Does not fit**: the bar shown (slot 13), overflow = `total + 2 x border - height` (`0xA8E4A5`-`0xA8E4A9`), `from` =
+  `(float)((float)overflow x value)` (`0xA8E4C8`-`0xA8E4DD`). Walking the entries with `above` (their running top in
+  the list, `esp+0xC`) and `shown` (`esp+0x18`): **`from > above`** (single against double, `0xA8E518`) hides the entry
+  and puts it on the hidden list (`+0x128`); else **`from + height - (float)(2 x border) > above`** (`0xA8E5AA`-
+  `0xA8E5DF`) places it at `y += gap`, shows it, and hides it again where `shown` (its foot) passes
+  `height - 2 x border` (`0xA8E66B`) - that one **not** put on the hidden list; else hidden and listed. `above` and
+  `shown` both grow by the entry's height plus `gap`.
+- **The unit panel's list has no bar**: `single_unitpanel.gui`'s `list` is 310 by 1200 with its `scrollbartype` line
+  commented out, in Their Finest Hour and in BlackICE alike. So its share is always 0: the entries from the top that
+  begin within the box show, the rest are hidden whole, and **the panel never scrolls** - a panel longer than a 1080
+  screen runs off its foot.
+- **The gap** is `+0xE0`, put before every entry in both branches (`0xA8E5E5`, `0xA8E710`). The screenshot's touching
+  entries stand: either the panel's `+0xE0` is 0 or it is not the declaration's `spacing`; which was not settled.
+
 ## 4. What is cut at the box's edge, across: nothing (read 2026-11-15, the `rowclip` agent; the base constructor's `mov word [esi+0xF0], 0x100` at `0xA6018D` checked off the listing by the collecting session)
 
 *Read for the rewrite's technology panel: its `effects` list is 310 wide, each `detail_entry` row is resized to
