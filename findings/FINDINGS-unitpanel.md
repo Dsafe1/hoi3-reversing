@@ -403,7 +403,7 @@ label's sprite in `single_unitpanel.gui`, and a row's height in `subunit_entry`.
 | `counter_type`, `counter_size`, `unit_pride_star` | as the header's; the star is frame 3 where its first brigade is a pride |
 | `name` | the unit's name, and ` (` leader's name `)` where it has a leader |
 | `order` | `CUnit::DescribeOrder` |
-| `objective` | `0x5B5B50`, not read |
+| `objective` | `CUnit_ObjectivesSummaryText` (`0x5B5B50`) of the unit under it, written as it stands - no prefix and no `NO_OBJECTIVES`, so empty where its plan is off or has none (read on the listing 2026-11-29, `0x74BD1A`) |
 | `str` | a land unit: `FormatMen` of the sum of its own brigades' strength; else empty |
 | `org_bar`, `str_bar` | as the header's |
 
@@ -476,5 +476,5 @@ already, and for a theatre under conditions of `0x5D2A00` that were not read.
   `reorg_window`, `attachment_selection_panel`; and how `CInGameIdler` lays the list of
   several selected units out, beyond what `FINDINGS-guilive.md` has of `unitlist_start` and
   `unitlist_offset`;
-- `0x5D36A0`, `0x5D3FE0`'s figure, `0x5B5B50`, `0x73AE80`, `0x73B280`, `0x76DE30`;
+- `0x5D36A0`, `0x5D3FE0`'s figure, ~~`0x5B5B50`~~ (`CUnit_ObjectivesSummaryText`), `0x73AE80`, `0x73B280`, `0x76DE30`;
 - why an icon has two pairs of show and hide.
