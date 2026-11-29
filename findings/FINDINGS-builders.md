@@ -198,11 +198,22 @@ handler (`0x7EC900`) takes that one out of the list.
 **`counter_size` gets a second call, missed until 2026-11-29**: after the frame (the icon's slot 18, `0x7EC872`), the
 element is found again and its drawable's (`+0x88`) slot 76 called with nothing (`0x7EC8A6`..`0x7EC8C2`). On a
 `CShieldObject` that slot (`0xABAFC0`) asks the object's type (slot 91) and calls the type's slot 24 -
-`CSpriteType::SetAlwaysTransparent` on `CMaskedSpriteType`'s table - and `C2dObject`'s slot 76 is a bare `ret`. What
-a plain sprite's slot 76 does was not read: its table has no RTTI. **Nothing read here hides the element**, yet
-BlackICE's frame 1 is a boxed "III" over every brigade, which the maintainer reports the original does not show
-(2026-11-29). *Not established*: what hides it, if it is hidden - the plain sprite's slot 76, a draw order, or
-something outside this constructor.
+`CSpriteType::SetAlwaysTransparent` on `CMaskedSpriteType`'s table - and `C2dObject`'s slot 76 is a bare `ret`.
+
+**Settled the same day: the counter is drawn over the mark** [exe; the maintainer's screenshot]. The plain sprite's
+table (`0x1605020`, made by `CSpriteType::CreateInstance`, `0xAB73E0`, through `0xB05EB0`) has the same slot 76,
+`0xABAFC0`; its slot 91 (`0xB06240`) answers `+0x150`, the sprite's type; `CSpriteType`'s table (`0x16012F8`, written
+by its constructor `0xAB7450`) has slot 24 `0xAB8530`, `mov byte [ecx+0x178], 1` - the `allwaystransparent` flag,
+which only `CSpriteType::IsTransparentAt` reads (a scan of the sprite code for `+0x178`): **the call makes the mark
+let clicks through, and hides nothing**. The frame is drawn - the icon's slot 18 is the sprite's slot 24 (`0xA60460`,
+the state word `+0x4E`) and the sprite's render (`0xB060D0`) hands `+0x4E` to the type's draw. **What hides it is the
+draw order**: the row sets `counter_type`'s sprite after both icons are made, and `CIcon::SetSpriteType` destroys the
+icon's picture and makes a new one through `0xA6FE30`, which attaches it **last** (its slot 29, `AttachLast`, at
+`0xA6FF98`; `FINDINGS-guistatic.md` section 6.1) - so the counter draws over `counter_size`. In the type list
+(`brigade_entry_2`, `counter_type` at (-12, -11), `counter_size` at (-2, -1)) the mark's "III" lands inside the
+counter's top right and is covered: the maintainer's screenshot of BlackICE's list shows none. In the chosen list
+(`brigade_entry`, (338, -199) and (338, -198)) it lands 10 higher, above the counter's top edge, and is not covered -
+*inferred* to show there in the original too; not yet set beside a screenshot.
 
 ### The design, worked out (`0x7E6160 / 0x3E6160`)
 
