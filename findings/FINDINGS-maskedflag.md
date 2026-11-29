@@ -178,6 +178,68 @@ plain sprite's is inclusive at the near end). `CMaskedSpriteType::IsTransparentA
 
 So a shield is solid wherever the mask or the overlay is opaque. `confirmed`.
 
+## 7. `masked3dflag.fx`: the allied objective's marker on the map
+
+*Read 2026-11-29 on the listing, for OpenHOI3's map marker of an allied objective (`FINDINGS-provinceview.md`, section
+D, has who makes it and when). VAs below.*
+
+**The type.** `Masked3dFlag` in an `objectTypes` block makes a `CMasked3dFlagType` (table rva `0x11E1B2C`).
+`CMasked3dFlagType::LoadKey` (`0x44B690`) has four cases, by token:
+
+| key | token | lands |
+| --- | --- | --- |
+| `noOfFrames` | 0x1B | `+0xE4`, by `sscanf` |
+| `textureFile1` | 0x25 | `+0xE8` - **the frame** |
+| `textureFile2` | 0x26 | `+0xC0` - **the mask** |
+| `size` | 0x2E | `+0xB8`, `+0xBC` - two floats |
+
+`CMasked3dFlagType::LoadResources` (slot 6, `0x44B790`): the mask through the texture handler into `+0xDC`, the frame
+into `+0xE0` (`0xA60F30` each); `+0xA4` = 1; a vertex buffer of 4 vertices of 0x10 bytes (`+0x90`, the declaration
+`0x1A8C7CC`) and an index buffer of 6, filled `2, 0, 1, 0, 3, 2`; the vertices, w and d the two `size` floats:
+
+| | position (x, y) | uv |
+| --- | --- | --- |
+| v0 | (−w/2, −d/2) | (0, 1) |
+| v1 | (w/2, −d/2) | (1, 1) |
+| v2 | (w/2, d/2) | (1, 0) |
+| v3 | (−w/2, d/2) | (0, 0) |
+
+(the halves by `xorps` with the sign mask `0x160A380` and ×0.5 at `0x160A308`; 1.0 at `0x171DBAC`). `confirmed`.
+
+**The effect** (`0x44B020`): the string `/FX/masked3dflag.fx` appended to a base path and passed through
+`Path_PreferOverride`, registered under the key `Masked3dFlag` (`FxHandler_Reload`, `FxHandler_Register`); the handles
+`WorldViewProjectionMatrix` (`0x1A8C7D4`), `FlagOffset` (`0x1A8C7DC`), `FrameOffset` (`0x1A8C7EC`), `CameraPosition`
+(`0x1A8C7D8`), `FlagTexture` (`0x1A8C7E4`), `FrameTexture` (`0x1A8C7E8`), `MaskTexture` (`0x1A8C7F0`) and the technique
+`Masked3dFlag` (`0x1A8C7E0`), the effect at `0x1A8C7D0`. **No declaration names the file**: a mod changes it only by
+replacing it. `confirmed`.
+
+**The object.** `CMasked3dFlag` (table rva `0x11E1BAC`): slot 9 (`0x44BDA0`) is its deleting destructor; slot 10
+(`0x44BDD0`) its render, which calls `Masked3dFlag_Draw(type +0x138, graphics, matrix, &FlagOffset +0x144, frame
++0x154)` (`0x44BA10`, `ret 0x14`):
+
+1. Nothing without the graphics' camera `+0x6BC88`. ZWRITEENABLE (14) and ZENABLE (7) set to 0 - **no depth test** -
+   and not put back here.
+2. Technique `Masked3dFlag`; `Begin(&passes, 0)`.
+3. `WorldViewProjectionMatrix` = the camera's view × projection (slots 91 and 93 of the camera, `D3DXMatrixMultiply`);
+   **`CameraPosition` = the object's matrix's translation row** (`matrix +0x30`, three floats) - the file's name for it
+   notwithstanding; `FlagOffset` four floats as set; the vertex declaration.
+4. `FlagTexture` = the type's flag atlas (`+0xB4`'s texture), `FrameTexture` = `+0xE0`, `MaskTexture` = `+0xDC`.
+5. **`FrameOffset` = (1 / frames, frame / frames)** - 1.0 at `0x160A248` over `+0xE4`, times the frame.
+6. For each pass: `BeginPass`, `CommitChanges`, `VertexBuffer_Draw` of the quad, `EndPass`; then `End`.
+
+`confirmed`. **The flag** (`Masked3dFlag_SetFlag`, `0x44BCC0`, the type in EAX, `ret 0xC`, out `&FlagOffset`, tag, id):
+`FlagOffset` = (atlas columns `+0x28`, rows `+0x24`, then the cell's u and v) - the cell of id − 1 (0 taken as 1) out of
+the atlas's rows of (u, v) pairs at `+0x14`, row (id − 1) div columns, column (id − 1) mod columns: the same cell as a
+shield's (section 5). `confirmed`.
+
+**The file** puts the quad flat at height `1.0 + CameraPosition.y` about the object's point (x and z the quad's), reads
+the flag at ((u × 0.9 + 0.05) / columns + cell u, (v × 1.3 − 0.1) / rows + cell v) - "totally ad-hoc and magic numbers
+but it's working for allied objectives in semper fi", its comment says - and the frame at (u × FrameOffset.x +
+FrameOffset.y, v). The pixel: the frame; the flag's alpha = saturate(mask green − frame alpha); both premultiplied and
+added. `ALPHABLENDENABLE` true, the factors left to the device. The mask's green is an oval inside 0.12 to 0.85 down
+and 0.14 to 0.86 across (`onmap_objectives_mask`, 64 × 64), so the stretched flag shows from 0.056 to 1.0 of its cell
+and never its neighbours.
+
 ## Not established
 
 - **How the object's matrix (`CShieldObject +0x94`) is made** from the element's position and orientation; whether it
@@ -191,8 +253,13 @@ So a shield is solid wherever the mask or the overlay is opaque. `confirmed`.
 - **When the atlas cache is used rather than rebuilt** (`0x4417E0`), how each flag file is loaded, and what a flag of
   another size or a missing one actually gives: a white cell by the build's logic, but BlackICE's `CLAUDE.md` records
   startup dying at "Processing Flags" for a missing `.tga`.
-- `masked3dflag.fx`'s feed (`0x44B020`, `CMasked3dFlagType` slot 6 `0x44B790`, `CMasked3dFlag` slots 9 and 10).
+- ~~`masked3dflag.fx`'s feed (`0x44B020`, `CMasked3dFlagType` slot 6 `0x44B790`, `CMasked3dFlag` slots 9 and 10).~~
+  Read 2026-11-29, section 7. Left of it: **the blend factors in force when the marker draws** - the effect turns
+  blending on and sets neither, and who calls slot 10 within the building pictures' group was not read; the
+  constructor's default `size` and `noOfFrames` for a type that omits them; whether the base path before
+  `/FX/masked3dflag.fx` is `gfx`.
 - Whether `CSpriteType +0xA0` and `+0x110` mean the same (rotation, scale) on a plain sprite type; read on the masked type
   only.
 
-Frontier: 0x660F30, 0x6610E0, 0x661300, 0x674470, 0x705EB0, 0x4417E0, 0x44B020, 0x44B790, 0x44BDA0, 0x44BDD0, 0x6B8540.
+Frontier: 0x660F30, 0x6610E0, 0x661300, 0x674470, 0x705EB0, 0x4417E0, 0x6B8540; for section 7, `CMasked3dFlagType`'s
+constructor and slot 18 (`0x44B9A0` is slot 7).

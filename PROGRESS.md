@@ -25,12 +25,12 @@ how many objects a census found (taken 2026-09-20).
 
 | | classes |
 | --- | --- |
-| `read` | 190 |
-| `placed` | 137 |
+| `read` | 192 |
+| `placed` | 136 |
 | `keys` | 74 |
 | `part` | 188 |
 | `named` | 5 |
-| `RTTI` | 547 |
+| `RTTI` | 546 |
 | **all** | **1141** |
 
 ## What to read next
@@ -373,7 +373,7 @@ Definitions out of `common/` and the rest of the mod. Their `LoadKey` is the gra
 | `CLocalIntelBoost` | `CIntEffect` |  |  | 3/91 | 2 |  | 9 | RTTI |  |
 | `CMTTHModifier` | `CAndTrigger` |  | 1 | 1/1 | 1 |  | 650 | placed |  |
 | `CMap` | `CPersistent` `CReloadableInterface` |  | 55 | 15/22 | 18 | CMap.hpp | 2 | read | the map load rather than a `common/` file |
-| `CMasked3dFlagType` | `C3dObjectType` |  |  | 1/4 | 1 |  | 1 | placed |  |
+| `CMasked3dFlagType` | `C3dObjectType` |  | 10 | 1/4 | 2 |  | 1 | read |  |
 | `CMaskedSpriteType` | `CSpriteType` | 0x250 | 24 |  | 11 |  | 12 | read |  |
 | `CMeanTimeToHappen` | `CPersistent` | 0x1C | 2 | 5/5 | 3 |  | 9,821 | placed | **read**: the MTTH grammar every event and decision is timed by |
 | `CMinister` | `CReferenceObject` | 0x90 | 12 + 1 lua | 2/7 | 4 | CFaction.hpp | 6,257 | read | a person, from `common/countries/<Country>.txt` - **not** `minister_types.txt`, which is CMinisterType |
@@ -558,7 +558,7 @@ Objects the game makes and never persists: managers, caches, the AI.
 | `CLoginObserver` |  |  |  |  |  |  | 1 | RTTI |  |
 | `CLostDeviceInterface` |  |  |  |  |  |  |  | RTTI |  |
 | `CMPCostComparator` | `CBrigadeSortInterface` |  |  |  |  |  |  | RTTI |  |
-| `CMasked3dFlag` | `C3dVisibleObject` |  |  |  |  |  |  | RTTI |  |
+| `CMasked3dFlag` | `C3dVisibleObject` |  | 5 |  | 2 |  |  | read |  |
 | `CMessage` |  | 0x78 | 13 |  | 4 |  | 137 | read |  |
 | `CMessageSettingsItem` | `CStandardlistboxItem` | 0x68 | 3 |  | 2 |  |  | part |  |
 | `CMetaserverInterface` | `CLoginObserver` `CSessionInfoObserver` `CFrontEndView` |  |  |  |  |  |  | RTTI |  |

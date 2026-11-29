@@ -693,7 +693,8 @@ hidden. So it shows **the flags of the allies P has asked to take this province.
   +0xD8 set and does nothing with +0x136 clear; for a plain checkbox they presumably do not bite.
 - `cooperation_list +0x47` as the list's shown byte, *inferred* from its use as the toggle's state.
 - That `ProvinceView_Update` runs every frame (the +0x5B gate at 0x650976 was not read) - brief A's question.
-- What the asked side sees: `CAlliedObjectiveMember`, `alert_allied_objectives`, the `allied_objective` map object.
+- ~~What the asked side sees: `CAlliedObjectiveMember`, `alert_allied_objectives`, the `allied_objective` map object.~~
+  The first two read in `FINDINGS-outliner.md` C.4 and `FINDINGS-alerts.md`; the map object in section D.
 - The colour meaning of the `false` passed to `is_selectable`'s `GetBlockText`.
 - What +0x24 holds with several provinces selected, which decides what `open_cov_ops` fills the list from then (brief A).
 
@@ -701,3 +702,98 @@ hidden. So it shows **the flags of the allies P has asked to take this province.
 screen's frame work that calls the view's update), `0x2B5A40`, `0x2B68A0`, `0x2B69E0` (`CAlliedObjectiveMember` slots
 13-15), `0x2DE340` (the `close_button` handler), `0x2E35C0` (`CProvinceView` slot 0), `0x6C3620` (window slot 30, the
 tag's recursion).
+
+## D. The allied objectives' records, and their marker on the map
+
+*Read 2026-11-29 on the listing, for OpenHOI3's item "the map marker of an allied objective". Functions by rva,
+instruction sites as VAs (rva + 0x400000). Only valid for this build of `hoi3_tfh.exe`. Nothing here was watched in a
+running game.*
+
+**In one line.** The two lists of `FINDINGS-aifields.md` section 1 - `CGameState +0xB9C[country id]` by the asked
+country, `+0xBAC[country id]` by the asker, each a vector of 0x14-byte records `{province, int vector of country ids}` -
+are written by three routines, and **`CGameState_RemoveAlliedObjective` strikes the asked side's record the wrong way
+round**: while others are still in it, and not once it is empty. Each change ends by updating the province's marker,
+`allied_objective` (a `CMasked3dFlag`), for the played country.
+
+### D.1 Asking: `CGameState_AddAlliedObjective` (`0x28AD20`)
+
+On the asked side (`+0xB9C[country]`) it walks every record; one whose province matches and whose vector already holds
+the requester sets a found flag (`0x68AE89`, `bl = 1`) and the walk goes on; one whose province matches without it gets
+the requester pushed at its end (`0x68AE96`) unless found is already set. No matching record: a new one is made at the
+end with the requester in it (`0x68ADCB` on). Then the same on the mirror (`+0xBAC[requester]`, from `0x68AF83`) with the
+country - **each side on its own**: the found flag of one does not skip the other. Then `0x68B7D0` for the province
+(`0x68B258`). `confirmed`.
+
+### D.2 Taking back: `CGameState_RemoveAlliedObjective` (`0x28B270`) - the slip
+
+Asked side, `0x68B270`-`0x68B3E1`: the record of the province is found (`0x68B2A6`), the requester found in its vector
+(`0x68B330`) and removed by `memmove` and `end -= 4` (`0x68B35B`, `0x68B360`); then
+
+    0x68B364  mov eax, [edi+4] ; sub eax, [edi]      ; the vector's bytes
+    0x68B36C  test eax, 0xFFFFFFFC
+    0x68B371  je   0x68B2B8                          ; empty: on to the mirror, the record kept
+    0x68B377  ...                                    ; not empty: the record erased - later records moved down
+    0x68B3DD  add  dword ptr [esi+4], -0x14          ;   by vector_assign, the last freed, end -= 0x14
+
+Mirror side, `0x68B3E6`-`0x68B4A6`: the same, but
+
+    0x68B444  test eax, 0xFFFFFFFC
+    0x68B449  jne  0x68B4AA                          ; not empty: kept
+    0x68B44B  ...                                    ; empty: erased
+
+**The positive control is in the same function and in its neighbour**: the mirror half's branch is the opposite one,
+and `CGameState_ClearAlliedObjectivesForCountry` (D.3) erases with `jne` at `0x68B5E0` as the mirror does. So on the
+asked side:
+
+- the **last** requester taken out leaves the record, empty, in place;
+- one requester of **several** taken out erases the whole record - the others' askings with it - while each other
+  requester's own mirror record still names the country.
+
+Then `0x68B7D0` for the province (`0x68B4B2`). `confirmed`.
+
+What reads a record's mere existence, and so shows an emptied one: the outliner (one row a record,
+`CAlliedObjectiveMember::IsStillCurrent` asks only for the record, `FINDINGS-outliner.md` C.4), alert 15 (up while the
+list is non-empty, a line a record, `FINDINGS-alerts.md`), and the marker (D.4). The province tooltip skips a record
+with an empty vector (`FINDINGS-provincetooltip.md`, section 7). `CGameState::SaveContents` writes one triple per
+requester, so an empty record is never saved and a load drops it.
+
+### D.3 Leaving a faction: `CGameState_ClearAlliedObjectivesForCountry` (`0x28B4C0`)
+
+Empties both of the country's own lists (`0x68B4E8`, `0x68B51A`); then walks **every** country's `+0xB9C` records
+(`0x68B552`-`0x68B66D`) **and every country's `+0xBAC` records** (`0x68B690` on), removing the country from each vector
+and erasing a record it leaves empty (`0x68B5E0 jne` keeps a non-empty one); then `0x68BA80`. The record's comment said
+it walked only `+0xB9C`: corrected. `confirmed`.
+
+### D.4 The marker: `AlliedObjective_UpdateMarker` (`0x28B7D0`)
+
+`(state, province id)` on the stack, `ret 8`. The province graphics are the graphics owner's `+0x1DF0[province]` (from
+`CGameState +0xBE8`'s slot 15); none, nothing. With the played country's id (`+0xC34`):
+
+1. **Asked of the player** - a record of the province in `+0xB9C[player]`, **whatever its vector holds**
+   (`0x68B8C6`): the marker is made where the province graphics' `+0x94` is null (`0x641F00`); its country is the
+   player's (object `+0x13C` tag `+0xC30`, `+0x140` id `+0xC34`), `FlagOffset` set from it (`0x84BCC0`); **frame
+   `+0x154` = 2 + (n > 0)**, n the vector size of the player's mirror record of the province (`+0xBAC[player]`, 0 where
+   none, `0x68B9A3 setg`); shown (slot 13).
+2. **Else, asked by the player** - a mirror record with n > 0: the **smallest id** in its vector (`0x68B940 cmovl`) -
+   not the first asked - and that country's tag and id (`CCountry +0xCA4`, `+0xCA8`, through the country table
+   `+0xBBC`); made if missing; frame = (n > 1) (`0x68BA36 setg`); shown.
+3. **Otherwise** hidden (slot 14), where it exists.
+
+Called by `CGameState_AddAlliedObjective`, `CGameState_RemoveAlliedObjective`, and `AlliedObjectives_RefreshMarkers`
+(`0x28BA80`), which runs it for every province and is called by `CGameState::ResetSession` (`0x67C992`), the end of
+`CGameState_ClearAlliedObjectivesForCountry` (`0x68B7B4`) and `CGameSetup_StartGame` (`0x70EAFA`). `confirmed`; the
+names are ours.
+
+### D.5 Making it: `ProvinceGraphics_MakeAlliedObjectiveMarker` (`0x241F00`)
+
+(Not `ProvinceGraphics_MakeObjectiveMarker`, `0x241E20`, just before it, which makes a plan's `icon_objective_strip`
+and keeps it at `+0x90`: `FINDINGS-frontline.md`, section 7.)
+
+The province graphics on the stack, the graphics owner in EDI, `ret 4`. The type `allied_objective` is found in the
+graphics' object types (`+0x6BCF0`, `StringHashFind`), its slot 18 makes the object, which is added to the owner's
+`+0x1358` - **the building pictures' group** (`FINDINGS-billboardfx.md`, section 3) - and hidden (slot 14). Where the
+province has an anchor, `ProvinceGraphics_PlacePicture(owner, object, raise 1)`; then slot 33, Translate, by
+**(−2.0, 0, −2.0)** ([`0x160A744`] = −2.0): two west and two south of the label point. Kept at province graphics
+`+0x94`. `confirmed`.
+
+The object's draw, its quad and its effect are `FINDINGS-maskedflag.md` section 7.
