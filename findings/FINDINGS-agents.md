@@ -1308,6 +1308,23 @@ taken this pass, and - where its current agent has its own tonnage - only where 
 the *taker's* (`CAIUnit_SealiftWeightToEnemyDebark`, `0x4BDCC0`). Score = 10 - min(sea distance to the port / 1000 / 400,
 10) + room / 1000; the strictly best is attached, the have grows, and both agents are marked.
 
+**Read again whole on the listing 2026-11-28, for OpenHOI3** (`0x890DB0`-`0x8912C4`). What the paragraph above leaves
+unsaid or says loosely:
+
+- "room" is the fleet's **whole transport capability** (definition `+0x144` / 1000, integer, `0x890EBE`-`0x890EDE`), not
+  what it has free: a fleet already carrying is counted and scored at its full capability. "Busy order" is the order's
+  slot 24, true for every order but `CNullOrder`.
+- The current agent's test (`0x890F48`-`0x890F8F`) is asked only where that agent has a tonnage above 0: skipped where
+  `1.0 > r` (`comiss`, `ja`) or `(double)(float)have >= r`. **r is a single-precision sum**, in
+  `CAIUnit_SealiftWeightToEnemyDebark`, of each land unit's definition weight `+0x10C` / 1000.0 - **not cut to a whole
+  number** - over `+0x11C` whose sealift target (`CArmy +0x2E8`) is the plan's debark, where the province-aware
+  `CCountry::IsEnemy` holds for its controller (`0x8BDD73`); else 0.
+- The distance is `CMapProvince::NavalDistanceTo`, which answers **0 where there is no way** between the two - and the
+  score is then 10 + capability, the best a fleet can have: a fleet in a sea with no way to the port is taken first. The
+  arithmetic is single precision: d = thousandths / 1000.0 / 400.0, each step rounded to float, held to 10.0; score =
+  (float)(10.0 - d) + (float)capability; strictly above the best, from 0.0.
+- The winner with a parent is first given a `CDetachUnitCommand` (`0x8910A5`), then the `CAttachUnitCommand` (`0x891169`).
+
 ### F.6 Against the saves
 
 Consistent with every rule above once the distance's cap is taken in (`findings/FINDINGS-balancing.md`, measured in the running game), which is what holds Britain and France back; `divisions_needed` is not saved (F.9).
