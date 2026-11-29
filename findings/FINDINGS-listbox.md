@@ -238,6 +238,49 @@ boxes set it, all `{ x = 0 y = 0 }`; BlackICE sets it on thirteen, seven of them
 `country_diplomacy.gui` (y 1, -14 and -6), `country_politics.gui` (y -4), `outliner.gui` (x -16),
 `single_unitpanel.gui` (y 1) and `unitpanel.gui` (y 5).
 
+## 6. An emptied list starts at its top; some screens put it back (read 2026-11-29)
+
+Read for OpenHOI3, after the maintainer saw the base game's minister choice come back at its top and the build queue where
+it was, where the rewrite kept every list's place [exe]:
+
+- **Emptying starts it again at the top.** `GuiListBox::Clear` (slot 23) sets the count to 0 and runs `0xA8CAD0`, which
+  frees the entry nodes and tail-jumps to slot 27, `GuiListBox::Layout`. The layout ends by giving the scrollbar its
+  range, max(entries - rows, 0) - nought for an empty list - through the value object's (`+0x48`) slot 5,
+  `CScrollbar_SetRange` (`0xAA0230`, `ret 0x10`), which stores least and most and **pulls the value (`+0x1D8`, a float)
+  inside them**: below least to least, above most to most. So the value becomes 0, the list's first row, and filling the
+  list again leaves it there.
+- **Only a screen that keeps the value and puts it back brings a list back where it was.** The value is asked
+  through slot 4 before the list is emptied (-1.0 where there is no scrollbar) and set again after through slot 7 at
+  `(int)floor((value + 0.0005) x 1000)` - by `ListBox_RestoreScroll` (`0x62D8E0`) or by the same code inlined, which
+  compares with -1.0 (the float at VA `0x170AC0C`) and adds 0.0005 (the double at VA `0x160A460`). A scan of the
+  executable for both shapes, the reads (list `+0xF8` -> `+0x48` -> slot 4) among them, finds them in exactly these
+  screens - **every other list starts at its top when it is made again**:
+
+  | screen | list | how |
+  | --- | --- | --- |
+  | production | build queue (`CProductionView::RebuildBuildQueue`, `0x7FCF60`), AI need queue, trade list, convoy list | inlined |
+  | technology | the research queue (`CTechnologyView::RebuildQueue`) | inlined |
+  | intelligence | the production list (`CEspionageView::FillProductionSection`) | inlined |
+  | diplomacy | `diplostatus_list` (`RefreshCountryInfo`, `ListBox_RestoreScroll`), the action list (`RebuildActionList`, inlined) | both |
+  | message log | `MessageLog_AddRows`, `RebuildMessageLog` (inlined), `TrimMessageLog` (`ListBox_RestoreScroll`) | both |
+  | order of battle browser | `CopyList`, `RepositionUnit`, `ScrollToUnit` (inlined), `AutoScroll`, `ToggleRow` (`ListBox_RestoreScroll`) | both |
+  | expeditionary force dialog | the unit list (`RebuildUnitList`) | inlined |
+  | reorganise window | both lists (`CReorgPanel_FillList`, `FINDINGS-reorgwindow.md`) | as read there |
+  | deploy menu | `CSideMenuDeploy::Update` | `ListBox_RestoreScroll` |
+  | outliner | `COutLiner::Refresh` | `ListBox_RestoreScroll` |
+
+- **A list that is not emptied keeps its place**, nothing touching its scrollbar: the production screen's lists are made
+  again only when their length changes, so reopening the screen finds them where they were. The diplomacy screen's
+  country list is made again from its tabs and its faction and continent lists (`CDiplomacyView::RebuildCountryListbox`,
+  no restore), so a tab starts it at its top and reopening the screen does not.
+- The politics screen's choice of a minister is made anew at each Replace and has no restore, so it starts at its top -
+  the maintainer's observation.
+
+*The scan's limits*: it looks for the two shapes; a screen that keeps a list's place some third way would be missed. The
+reorganise window's fill matched neither shape but is read to restore (`FINDINGS-reorgwindow.md`), and the outliner's
+save matched no read pattern though its restore is a `ListBox_RestoreScroll` call. `0x73C1B0`, beside the order of battle
+browser, reads a value and puts none back by either shape.
+
 ## Not established
 
 - **Which list `CInGameIdler::Enter`'s call of `UseEntryHeights` is for.** It is made as the

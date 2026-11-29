@@ -609,7 +609,7 @@ Objects the game makes and never persists: managers, caches, the AI.
 | `CPossibleSingleBrigadeEntry` | `CStandardlistboxItem` |  |  |  | 1 |  |  | RTTI |  |
 | `CPowerRatioEntry` | `CUnitViewBaseEntry` | 0x2C | 1 |  | 3 |  |  | part |  |
 | `CPrioComparator` | `CBrigadeSortInterface` |  |  |  | 1 |  | 2 | RTTI |  |
-| `CProductionView` | `CCountryView` |  | 11 |  | 32 |  | 1 | read |  |
+| `CProductionView` | `CCountryView` |  | 11 |  | 33 |  | 1 | read |  |
 | `CProjectionObject` | `C3dVisibleObject` | 0x148 | 5 |  | 3 |  |  | read |  |
 | `CProvinceCollisionObject` | `C3dVisibleObject` |  | 4 |  |  |  |  | part |  |
 | `CProvinceManager` | `CLostDeviceInterface` |  |  |  | 1 |  | 1 | RTTI |  |

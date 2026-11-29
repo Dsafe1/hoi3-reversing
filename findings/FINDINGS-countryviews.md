@@ -506,7 +506,9 @@ level local pushed into the call at `0x81E83C`, and `0x81ECA4 cmp [esp+0x110],2`
 - **Who calls the view's slot 3**, the keep-details request, so when reopening the screen keeps the
   panel. `CProductionView`'s slot 3 sets its own `+0xCC` the same way.
 - **Whether `+0xB8` is a `CCountryView` byte**; `CDiplomacyView` uses the offset as a rebuild flag.
-- **Whether emptying the list resets its scroll.**
+- ~~**Whether emptying the list resets its scroll.**~~ It does, and the production screen's four lists put it back:
+  read 2026-11-29, `FINDINGS-listbox.md` section 6 (the build queue's rebuild is `CProductionView::RebuildBuildQueue`,
+  `0x7FCF60`).
 - ~~**Clipping.** The wrap allows lines up to 330 less one `O`, the list box is 310 wide and each row
   is resized to 180; how a row wider than its list or its window is clipped was not read. The draw list's scissor
   (`CGraphics_DrawObjectList`, an object's byte `+0xF0`, the graphics' rectangle `+0x6BCE0`): `findRefs --address
