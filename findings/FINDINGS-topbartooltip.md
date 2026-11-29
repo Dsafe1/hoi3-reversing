@@ -326,6 +326,24 @@ order, whose value is not 0: `"\n"` between lines, the kind's name
 slot 8's, the figure (a percentage x 100 to one place and `%`), `§W`. `CMinisterType` (`0x52AB90`)
 adds, after it, a `DECAY` line per technology category the type changes the decay of.
 
+**`CMinisterType`'s lines, read 2026-11-29** (`0x52AB90`..`0x52B058`) [exe], for OpenHOI3 after a player found a
+minister's decay missing there (BlackICE's `school_of_manoeuvre`, Ludwig Beck's as chief of staff, has
+`decay = { mobile_practical = -0.075 }`):
+
+- The base list first (`0x459AB0` on the same `out`). Then the categories in the technology category database's
+  order (the global at VA `0x1A87B78`, its vector at `+0x1C`), and for each whose entry in the type's decay array
+  (`+0x50`, one int a category, thousandths) is not 0:
+- before the first such line only, `"\n"` where `out` is not empty (its length `+0x10` above 0);
+- the category's name (its slot 0, `GetName`), `" "`, `DECAY` rendered, `": "`;
+- `§G` where the figure is below 0, else `§R+`;
+- the figure: the int times `floorf(100000.5)` - 100000 - by `_ftol2`, `__alldiv` by 1000, so **a hundred times the
+  value, in thousandths**, written by `FormatFixedPoint` to one place: -0.075 is `-7.5`;
+- `"%§W\n"` - **every line ends in a line break**, the last too, unlike the base list.
+
+So it is the technology effects' decay line exactly (`FINDINGS-techtext.md`, section 7). The callers go
+through the virtual slot, so they get these lines: `CMinisterItem::Refresh`'s `ability` (VA `0x6C2749`..`0x6C275A`,
+`CMinister::GetPersonality` then `[vtbl+0x1C]`) and `CForeignMinisterItem_BuildTooltip`.
+
 ### The definitions, and their two flags
 
 `0x456E00`, recorded as `BuildModifierEffectsText`, is **the global initialiser of the modifier
