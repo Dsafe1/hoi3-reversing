@@ -1272,7 +1272,7 @@ Windows, pages, sprites and the map's own drawing.
 | `CTradeDiplomacyDialog` | `CEU3Dialog` | 0xB0 | 4 |  | 5 |  |  | part |  |
 | `CTutorialPage` | `CPersistent` |  |  |  |  |  |  | RTTI |  |
 | `CWarGoalDialog` | `CDiplomacyDialog` | 0xA8 | 4 |  | 7 |  |  | part |  |
-| `TButton` | `CGuiObject` `CButtonObservable` |  |  |  | 1 |  |  | RTTI |  |
+| `TButton` | `CGuiObject` `CButtonObservable` |  |  |  | 2 |  |  | RTTI |  |
 | `TListboxItem` |  |  |  |  |  |  |  | RTTI |  |
 | `TWindow` | `CWindowObservable` `CGuiObject` |  |  |  |  |  |  | RTTI |  |
 

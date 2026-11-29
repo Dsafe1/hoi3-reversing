@@ -1,0 +1,48 @@
+{
+ "agent": "main session, 2026-11-29",
+ "question": "How a button's shortcut text becomes a key, and how a key event is matched to it - case included",
+ "source": "reversing/findings/FINDINGS-editbox.md",
+ "addresses": [
+  {
+   "rva": "0x74E1D0",
+   "kind": "function",
+   "name": "Keyboard_ShortcutFromText",
+   "signature": "int* __fastcall Keyboard_ShortcutFromText(void* keyboard@ECX, int* out@stack:4, void* text@stack:8)",
+   "no_signature": null,
+   "comment": "**Slot 14 of the keyboard's table 0x1608494: the key a shortcut's text names**, as a pair {code, window message} written to `out` (returned in EAX), `ret 8`. Compared byte for byte, so with case: `RIGHT` (0x27), `LEFT` (0x25), `UP` (0x26), `DOWN` (0x28), `ESCAPE` (0x1B), `PAGE_UP` (0x21), `PAGE_DOWN` (0x22), `F1`..`F8` (0x70..0x77) and `DEL` (0x2E) each with 0x100, a key down; `SPACE` (0x20) and `ENTER` (0x0D) with 0x102, a character; **any one-character text as that byte, sign-extended, with 0x102** - the typed character, so `n` and `N` are different shortcuts; anything else {0, 0}, no key (TAB, F9 and the lower-case names among them). The names are the strings at VA 0x1608400..0x1608468; the compares are inlined strcmp and String_EqualsCString. Callers: the button constructor (0xB3FC4F, the .gui `shortcut`) and TButton::SetShortcut. The name is ours. See reversing/findings/FINDINGS-editbox.md, section 7.1.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-editbox.md",
+   "evidence": "Decoded VA 0xB4E1D0..0xB4E52B: every branch stores [out] and [out+4] and returns ret 8; the one-character branch at 0xB4E4DF tests the string's size +0x10 == 1, then movsx ecx, byte [text] and 0x102. The raw bytes at 0x1608400 read RIGHT, LEFT, UP, DOWN, ESCAPE, SPACE, ENTER, PAGE_UP, PAGE_DOWN, F1..F8, DEL. Would be shown wrong by a letter shortcut answering to a key down."
+  },
+  {
+   "rva": "0x6CFDC0",
+   "kind": "function",
+   "name": "TButton::SetShortcut",
+   "signature": "void __thiscall TButton::SetShortcut(TButton* this, void* text)",
+   "no_signature": null,
+   "comment": "A button's slot 55: its shortcut from a text - the gui singleton's (VA 0x1A857D8) keyboard (+0xA4) slot 14, Keyboard_ShortcutFromText, into +0x74/+0x78, the pair TButton::ClearShortcut (slot 54) zeroes. `ret 4`. What the province view's building rows give their buttons (CBuildingMember's constructor), so their case-sensitive letters stay case-sensitive keys. See reversing/findings/FINDINGS-editbox.md, section 7.1.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-editbox.md",
+   "evidence": "Decoded VA 0xACFDC0..0xACFDF2: mov eax,[0x1A857D8]; mov ecx,[eax+0xA4]; call [vtbl+0x38] with (&local, [ebp+8]); the pair stored at [esi+0x74] and [esi+0x78]; ret 4. vtable.py --holding 0xACFDC0: CEU3Minimap slot 55, beside slot 54 TButton::ClearShortcut."
+  },
+  {
+   "rva": "0x6CFBE0",
+   "kind": "function",
+   "name": "GuiButton_HandleMouse",
+   "signature": "void __fastcall GuiButton_HandleMouse(void* button@ECX, void* event@stack:4, int unused@stack:8)",
+   "no_signature": null,
+   "comment": "**The button widget's mouse handler**, slot 1 of the four button tables; `ret 8`. Read as far as its gates: a button whose state (+0x64) is 3 - disabled, slot 47's - takes the separate path at 0xACFD72; otherwise, for an event of kind 0 (event +8) on a shown button (+0x2C), **nothing at all where byte +0x84 is nought** (slot 38, GuiButton_SetTakesMouse); then event +0x10 == 3 with +0x14 == 1 (the left button down) sets state 1 and **tells every observer's slot 4 (GuiButton_NotifyPress) - the press, a glue's third handler, where the order of battle browser's rows and the deploy menu's lines start a drag**; 4 (up) over a held button state 2 and the press is run (GuiButton_NotifyClick - observer slot 2, a glue's first handler - then 0xACFEC0, the global hook at rva 0x1685878, 0xACFF00, slot 68); 5 sets state 0 (0xACFF20, 0xACFF40); the right button's down and up at +0x70 (0xACFF60 on the up); kind 1, a key event (0xACFD25..0xACFD70, read 2026-11-29): nothing where the button's pair (+0x74, +0x78) is (0, 0), where the event's (+0, +4) is, or where the byte at (the gui at VA 0x1A857D8)+0x10 is clear; then the +0x84 gate; then **only where event +0 == +0x74 and event +4 == +0x78** - the key's code and its window message, 0x100 a key down or 0x102 a character (Keyboard_ShortcutFromText) - 0xACFEA0 and 0xACFEC0 on +0x48, and the event marked handled. So a one-character shortcut answers to the typed character, its case counting: `n` to n alone, `N` to Shift or Caps Lock and n. Event +0x18 = 1 marks it handled. The event's layout is inferred from these uses; the second argument is not read in what was read.",
+   "confidence": "inferred",
+   "source": "reversing/findings/FINDINGS-frontend.md",
+   "evidence": "Decoded VA 0xACFD25..0xACFD70: cmp eax,1 (event +8); mov ecx,[edi+0x74] / cmp [edi+0x78] against 0; mov eax,[esi] / cmp [esi+4] against 0; cmp byte [ [0x1A857D8] +0x10 ]; cmp [edi+0x84]; cmp eax,ecx; mov eax,[esi+4]; cmp eax,[edi+0x78]; then the two calls with lea eax,[edi+0x48]. Would be shown wrong by a key event reaching 0xACFEA0 with a code or message that differs from the button's pair.",
+   "revises": "GuiButton_HandleMouse's key branch: the pair compare read instruction by instruction, with its gates; it was a summary before. Nothing else in the comment changes."
+  }
+ ],
+ "vftable_slots": {
+  "CEU3Minimap": {
+   "55": "TButton::SetShortcut"
+  }
+ },
+ "struct_fields": [],
+ "frontier": []
+}

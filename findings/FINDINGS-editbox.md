@@ -219,6 +219,31 @@ offset (`interface.md`, section 7) stands as measured.
 - **Typed keys never reach the map**: a digit, a space or `h` typed into the box is consumed, so it does not recall a
   selection group, pause or open the hierarchy. Refused bytes and Tab do reach the map.
 
+### 7.1 How a button matches its shortcut (read 2026-11-29)
+
+Read for OpenHOI3, after a player found the province view's building keys answering without regard to case [exe]:
+
+- **A shortcut is a pair {code, window message}** at the button's `+0x74`/`+0x78`, made from its text by the keyboard's
+  slot 14, `Keyboard_ShortcutFromText` (`0xB4E1D0`, rva `0x74E1D0`) - from the `.gui`'s `shortcut` by the button's
+  constructor, or from a string by `TButton::SetShortcut` (slot 55, rva `0x6CFDC0`), which is what the province view's
+  rows use.
+- **The names, compared byte for byte, so with case**: `RIGHT`, `LEFT`, `UP`, `DOWN`, `ESCAPE`, `PAGE_UP`,
+  `PAGE_DOWN`, `F1` to `F8` and `DEL` are virtual keys with 0x100, **a key down**; `SPACE` and `ENTER` are the
+  characters 0x20 and 0x0D with 0x102, **a character**. **Any one-character text is that byte, sign-extended, with
+  0x102.** Anything else - `TAB`, `F9`..`F12`, `escape`, `Enter` - is {0, 0}: no key, and nothing says so.
+- **The match** (`GuiButton_HandleMouse`, `0xACFD25`..`0xACFD70`): for an event of kind 1, nothing where the button's
+  pair or the event's `(+0, +4)` is {0, 0} or the gui's `+0x10` byte is clear; past the takes-mouse gate (`+0x84`), it
+  fires **only where event `+0` equals `+0x74` and event `+4` equals `+0x78`**, and marks the event handled.
+- **So a one-character shortcut answers to the typed character, case and all**: the province view's `N` (Naval Base)
+  to Shift or Caps Lock and N, its `n` (Anti-Aircraft Guns) to n alone; the menu bar's `F` (`button_goto`) and the
+  combat window's `R` (`retreat_button`) to their capitals; `<`, `+`, `-`, `,` and `.` to those characters. A letter
+  with Ctrl held types a control character, not the letter, so it does not fire. *Derived* from the window procedure's
+  queueing (section 3) and Windows' own `WM_CHAR`, not observed: a byte of 0x80 or above is sign-extended into the pair,
+  and whether the event's character is too was not read.
+- This settles section 7's two *inferred* points as far as matching goes: Enter is the character 0x0D, which the
+  focused box takes first, so a button's ENTER does not fire while a box has the focus; ESCAPE is the key down, which
+  the box lets by.
+
 ## 8. What looks wrong and is the original's
 
 - Backspace at the very start erases forward.
@@ -281,7 +306,7 @@ offset (`interface.md`, section 7) stands as measured.
 
 - **How the display object (`+0x104`) draws the line**: where in the box, and whether a line wider than the box is
   clipped. It is made from the element's name by graphics `0x66FFB0`; its slot 61 takes the text. Not read.
-- **How a button matches its shortcut**: whether a focused box pre-empts Enter, and whether ESCAPE fires before or
+- ~~**How a button matches its shortcut**~~ - read 2026-11-29, section 7.1. Still open: whether ESCAPE fires before or
   after the Escape character reaches the box.
 - **Box slot 45** (`UpdateWithKey`): no caller found, nor who fills `CGuiObject +0x34`/`+0x38`. Slot 44
   (`SetEditing`): no caller found.
