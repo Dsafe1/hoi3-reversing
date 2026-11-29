@@ -47,6 +47,16 @@ So the browser lives exactly as long as one unit stays selected.
 
 `collapse_button` and `uncollapse_button` share one position. Each frame, on each window that is shown, **`uncollapse_button` shows where no row is indented and `collapse_button` shows where any is**.
 
+**The handler is shared with the production screen** (read 2026-11-29). `OnTheatreForcesButton` (`0x7FC950`, rva
+`0x3FC950`) has exactly two references, each a constructor writing it as an observer's handler: the browser's
+(`0x737E30`, observer +0x280, handler +0x288) and `CProductionView`'s (`0x7FB301`, observer +0x11C, handler +0x124) -
+the one `CProductionView::AttachButtons` attaches to **`theatres_assign_button`**, captioned `THEATRE_ASSIGN_TROOPS`,
+Theatre Forces, like this one. It reads no `this`: it makes `g_CCurrentGameState` where there is none, takes the
+played country (`+0xC34`) and calls `CEU3AI_SortUnitsIntoTheatres(that country's AI +0x1D8, true)` (`0x7FCA12`), bare
+`ret`. So the two buttons do the same thing; the production view's stays clickable with production delegated
+(`CProductionView::ApplyAutomation`). The sort posts its detach and attach commands; the button itself posts nothing.
+`confirmed`. The sort's record named this call `CProductionView::BuildSliders` until then.
+
 **Tooltips:** only `theatre_forces_button` has one of its own (`COOBBrowser_ElementTooltip`). The other buttons have none but their text. A row's tooltip is section 7.
 
 **Greying:** `theatre_forces_button` is disabled in a custom game whose local player's record has its flag set (`GetCustomGameSettings` first byte, then the settings' +0x5C vector's element byte at +4 for that human; `FUN_004208B0`, left in `frontier`). The same gate stops a drag being picked up. OpenHOI3 has no custom game, so it can ignore it.
