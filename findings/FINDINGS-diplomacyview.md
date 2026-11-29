@@ -507,7 +507,10 @@ For the player P and the selected country S, each line appended as it is:
 1. `WARNE_THREAT` "Mutual Threat is §Y$VAL$§W.\n" - VAL = FFP(the larger of P's threat from S and S's
    from P, 0), not floored;
 2. `WARNE_CLAIMS` "Territorial Claims: §G+$VAL$§W.\n" - VAL = FFP(`NEUT_REDUCTION_AT_CLAIMS`, 0) - where
-   the ceiling's claims test holds (C.3 of `FINDINGS-diplostate.md`; not read);
+   the ceiling's claims test holds (C.3 of `FINDINGS-diplostate.md`) - **read 2026-11-29: the same test as
+   `CCountry::GetMaxNeutralityForWarWith`'s**: the `aquire_all_cores` type looked up (0x50616B; not found, the
+   list's first, 0x506181), its slot 7 (0x5061BC), `DiplomacyStatus_CanUseCasusBelliType` on P's status towards
+   S (0x5061DE), then `CWarGoal_IsAvailable` on that goal built for P against S (0x50620C, 0x506211);
 3. `WARNE_CONTINENT` "Different Continent: §R-$VAL$§W.\n" - VAL = FFP(`NEUT_INCREASE_DIFF_CONTINENT`, 0) -
    where the two capitals' continents differ and S is not on P's neighbour flags;
 4. `WARNE_FACTION` "Member of $NAME$ : $VAL$§W.\n" where P's faction's neutrality is not 0 - NAME the
