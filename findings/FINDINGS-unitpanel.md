@@ -143,6 +143,11 @@ Constructor `0x769940` `(object, unit, screen, bool inPanel, list)`, update `0x7
    march the green arrow**. `CUnit::IsAttackerHere` (`0x5C5BA0`) is the test that also picks a
    counter's stack in a battle (`FINDINGS-counters.md`); `inferred` to be "on the attacking
    side" from the red arrow it earns.
+   *Read whole on the listing 2026-11-29, for OpenHOI3*: retreating (`+0x158`) true; with battles (`+0x11C > 0`)
+   `CUnit::MayLeaveCombats`; fewer than one brigade (`+0x40`) false; a land unit (slot 15) whose army (slot 10) has
+   `+0x304` set false; else true (`0x5C5AC0`-`0x5C5B09`). The header's tooltip asks it last of its lines - after the
+   weakest brigade's strength and organisation, whose minimum starts at 100000000 (`0x76A94E`) so a unit with no
+   brigades passes both - and writes `UV_NOT_MOBILE` where it is false (`0x76AC5F`-`0x76AC6C`).
 3. **`unitstrength`** is the unit's slot 37. For an army (`CArmy::StrengthText`, `0x5CE550`):
 
        men = the sum over its brigades of  strength * 100          (each cut to a whole man)
