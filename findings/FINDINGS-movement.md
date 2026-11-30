@@ -177,6 +177,26 @@ So **undeclared war plus military access** should give fighting and capture insi
 nowhere else. That is a prediction from the reading; the maintainer's test of it was pending
 when this was written.
 
+### 3.3 Nor are the rebels an enemy here
+
+*Read 2026-11-30, on the listing, after a revolt on a border in OpenHOI3 let the neighbour's
+troops in to fight it.*
+
+`+0x20` is the pair's `CWar` pointer, and REB is in no war. The rebels are "at war with everybody"
+only where a test asks the tag: `CCountry::IsEnemyTag` (`0x42F1B0`) makes the same `+0x20` test and
+then compares the tag bytes against `R`, `E`, `B` on either side. `MayEnterProvince` makes no tag
+compare until its last line, which asks whether the **walking** country is REB (`call 0x42EFD0` at
+`0x4EFB2E`). So for a province whose owner is a neutral and whose controller is REB:
+
+- a third country is at war with neither by `+0x20`; REB is no friend of it, nor is the owner -
+  **no**. The neighbour's troops stay out, which is what OpenHOI3 had wrong;
+- the owner, and the owner's friend - an ally, a puppet, one with access - pass the owner test,
+  the owner being friendly and not at war with REB by `+0x20` - **yes**;
+- REB itself falls through to the last line - **yes**, anywhere.
+
+`confirmed` on the listing. Shown wrong by any writer that sets `+0x20` on a status with REB on
+one side; none was looked for.
+
 ## 4. Setting off: `SetUnitPath`
 
 `0x5C9AC0`, `(unit, path, clear)`:
