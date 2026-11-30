@@ -118,9 +118,11 @@ settings" (the type CTextRenderColours); `0x684E20` compares them as four dwords
 a cache of the rendered text by language - *inferred*, glanced at only. They choose nothing a table gives: each entry
 holds the one language's text.
 
-**What a key with no text shows** is *not established*: an entry made for a key nobody gave a text holds no part
-(`0x686CE0` builds `+0x1C` from an empty list), and Render's builder (`0x683A20`) joins the parts it has, which would
-be nothing - but GetText's own handling of a missing key was not read, and nothing was run.
+**What a key with no text shows: its name** - the maintainer's word on 2026-11-30, from the running original. An
+entry made for a key nobody gave a text holds no part (`0x686CE0` builds `+0x1C` from an empty list), and Render's
+builder (`0x683A20`) joins the parts it has, which pointed to nothing; so the name comes from a path not read -
+GetText's own handling of a missing key, or Render's of an entry with no part. A negative from the bytes overturned by
+the running game: the reading stopped one call short.
 
 **Not read**: how the font draws the bytes of a language not written in Windows-1252 - Polish, Czech, Hungarian and
 Russian's texts are read as bytes like the others.

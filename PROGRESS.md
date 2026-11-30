@@ -199,7 +199,7 @@ These carry a game in progress. Their `LoadKey` is the grammar of a save block.
 | `CGameState` | `CPersistent` |  | 74 | 14/33 | 16 |  |  | read |  |
 | `CGoodsPool` | `CPersistent` |  | 8 | 7/7 | 6 | CGoodsPool.hpp | 132,054 | read |  |
 | `CGraphStatistics` | `CPersistent` |  |  |  | 2 |  | 3 | keys |  |
-| `CGraphics` | `CFactory` `CPersistent` |  | 31 |  | 4 |  |  | read |  |
+| `CGraphics` | `CFactory` `CPersistent` |  | 37 |  | 4 |  |  | read |  |
 | `CGroundAttackOrder` | `CAirOrder` |  |  |  | 6 |  | 6 | RTTI |  |
 | `CGroundBombing` | `CBombing` |  |  | 4/6 | 3 |  |  | RTTI |  |
 | `CGroundTargetCombatant` | `CBombTargetCombatant` |  |  | 4/6 | 1 |  | 1 | RTTI |  |
@@ -643,7 +643,7 @@ Objects the game makes and never persists: managers, caches, the AI.
 | `CSelectedShipEntry` | `CStandardlistboxItem` |  |  |  | 1 |  | 2 | RTTI |  |
 | `CSessionInfoObserver` |  |  |  |  |  |  | 1 | RTTI |  |
 | `CSettingsScreen` |  | 0x3DC | 46 |  | 32 |  |  | read |  |
-| `CShield3dObject` | `C3dVisibleObject` |  |  |  |  |  | 23,393 | RTTI |  |
+| `CShield3dObject` | `C3dVisibleObject` |  |  |  | 1 |  | 23,393 | RTTI |  |
 | `CShieldObject` | `CSprite` | 0x1AC | 8 |  | 7 |  | 187 | read |  |
 | `CShipBuilder` | `CReloadableInterface` |  | 9 |  | 7 |  | 1 | read |  |
 | `CShipSortInterface` |  |  |  |  |  |  |  | RTTI |  |

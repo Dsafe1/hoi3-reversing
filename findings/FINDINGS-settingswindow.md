@@ -665,13 +665,44 @@ format and the file name `settings.txt` are all [exe].
 - `mouse_speed` has no control in the window; Run sends `(int)(mouse_speed/100 x 4 + 1)` to the application's +0xE4
   slot 9 each frame [exe].
 
-### C.6 Not established
+### C.6 The graphics keys the window does not show
+
+Read 2026-11-30, for OpenHOI3's worklist item 79. **Five keys of the `graphics` block have no control** and are read
+only where the device is made and remade; the readers were found by following the graphics block - the settings' `+8`,
+which `CEU3Application::LoadEverything` hands to `CEU3Graphics::CEU3Graphics` (VA `0x631083`) and CGraphics keeps at
+`+0x6BC48` - since no reader reaches them through GetGameSettings (block offsets in brackets, the settings' 8 more):
+
+- **`vsync`** (`+0x32`): `CGraphics::CGraphics` sets the present parameters' PresentationInterval (`+0x6BCD8`) to
+  **D3DPRESENT_INTERVAL_ONE where set and D3DPRESENT_INTERVAL_IMMEDIATE where clear** (VA `0xA6E184`-`0xA6E19B`: `neg`,
+  `sbb`, `and 0x80000001`, `add 0x80000000`), and the reset path the same (VA `0xA756F8`) [exe].
+- **`adapter`** (`+0x34`): kept at CGraphics `+0x68` and the adapter `IDirect3D9::CreateDevice` is called on (VA
+  `0xA6EADA`). A Direct3D 9 adapter is a display, the first the primary, so **the key chooses the display the game is
+  on**. `GraphicsSettings_DetectDevice` sets one not below the adapter count to 0 with its log line.
+- **`anisotropic_filtering`** (`+0x48`): one reader, **`CShield3dObject::Render`** (`0x47E320`, slot 10 - the counter's
+  flag): above nought, sampler 0's MAGFILTER linear, MAXANISOTROPY the figure and MINFILTER anisotropic [exe]. Nothing
+  else is filtered by it. With `always_counters` the camera looks straight down (`FINDINGS-camera.md`), where a flat
+  flag's filtering does not depend on its anisotropy.
+- **`shadows`** (`+0x50`) and **`shadowSize`** (`+0x58`): `CGraphics_CreateShadowResources` (`0x6766D0`), at creation and
+  every reset, releases the old (`CGraphics_ReleaseShadowResources`, `0x676670`), takes `shadowSize` as the map's size,
+  and **without pixel shader 2.0 clears `+0x6BC4C` and makes nothing** [exe]; else it makes the textures and loads
+  `gfx\FX\shadowmap.fx`. Each frame `GraphicsOwner_DrawShadowMap` (`0x2418B0`) - **under height 100** [exe], with
+  `shadows`, the layer mask's bit 0x4 and `+0x6BC4C` - hands the owner's layer at `+0xC` to `0x675D10` with a fade by
+  height, *inferred* the map's drawing; and `GraphicsOwner_DrawLayers` calls `WaterObject_DrawShadows` (`0x45BB60`)
+  **under `counter_distance`**, *inferred* the shadows laid on the ground. **What the layer at `+0xC` holds was not
+  read**; the two heights - the figures' range - and the trees' shadows being painted into their own sheets point to the
+  3D unit figures as the only casters - **and nothing else in the original has shadows** (the maintainer's word,
+  2026-11-30, from the running game).
+
+### C.7 Not established
 
 - The caller of CSettings slot 6.
 - What `simple` and `categories` mean.
 - Which settings.txt is read at start under a mod.
 - Whether dragging a slider gives fractional values.
-- What CInternationalizedText::Render does with the language dword (the suspect "text colours").
+- ~~What CInternationalizedText::Render does with the language dword (the suspect "text colours").~~ The tables are read
+  in one language (`FINDINGS-localisation.md`, section 5); Render compares the sixteen bytes with the entry's own,
+  *inferred* a cache.
+- What the graphics owner's layer at `+0xC` holds (C.6) - the figures, by the running game, not by the bytes.
 
 Trap 2 pairs found: `0x6F6AAF`/`0x6F6AB0` (InitGameTab's `ret`, then InitAudioTab with no padding) and
 `0x649D7F`/`0x649D80`.
