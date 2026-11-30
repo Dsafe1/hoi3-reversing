@@ -1,0 +1,67 @@
+{
+  "agent": "item 78 of OpenHOI3's missing-feature worklist (2026-11-30)",
+  "question": "How the settings' language chooses what the localisation tables give, and how the tables are cut into keys and texts.",
+  "source": "reversing/findings/FINDINGS-localisation.md",
+  "slots_noted": "GuiSettings_LoadKey is slot 4 of the gui block's table (VA 0x16078F8), which has no RTTI name and no vftable record; Render's slots are unchanged.",
+  "addresses": [
+    {
+      "rva": "0x7334C0",
+      "kind": "function",
+      "name": "TextTable_ParseLines",
+      "signature": "void* __stdcall TextTable_ParseLines(void* out, Hoi3CString* text, int language)",
+      "no_signature": null,
+      "comment": "**The localisation's joined text cut into keys and one language's texts** (LoadTextTablesFromBuffer, VA 0xA86B3D). `out` gets a vector of keys at +0, a vector of texts at +0x10 and an empty string at +0x20. For each line: the key is everything from the line's start to the first `;` after it - **wherever that is, on a later line too** - and is always pushed; where that `;` is before the line's break, the fields after it are counted from 1 and **field number `language`** (the settings' language, 1 English to 13 Finnish) is pushed as the text: from after the `;` before it to the next `;` - **again wherever that is**, so a line whose field is not closed on its line takes the line break and the next key with it - or empty where no `;` is left. A line with no `;` before its break, or one ending before its field, pushes a key and no text; since TextTable_Construct pairs the two vectors by place, **every key after it gets the text of a line before**. The reading stops after the line whose last search found no `;` left. Returns out; `ret 0xC`. The name is ours. See reversing/findings/FINDINGS-localisation.md, section 5.",
+      "confidence": "confirmed",
+      "source": "reversing/findings/FINDINGS-localisation.md",
+      "evidence": "0xB33536 find '\\n' into [ebp-0x10]; 0xB3354B find ';'; 0xB3355A substr, 0xB33568 push to out+0; 0xB3358A cmp esi,[ebp-0x10] jge; 0xB335B3 cmp counter,[ebp+0x10]; 0xB335C5 substr, 0xB335D6 push to out+0x10; 0xB335FD empty pushed where esi = -1; 0xB335F6 cmp esi,[ebp-0x10] jl; 0xB3364C loop while the break was found, 0xB33520 exit on esi = -1; ret 0xC at 0xB33668. Called at 0xA86B3D with LoadTextTablesFromBuffer's second argument."
+    },
+    {
+      "rva": "0x741E80",
+      "kind": "function",
+      "name": "GuiSettings_LoadKey",
+      "signature": "void __stdcall GuiSettings_LoadKey(void* gui@ECX, CParseContext* parse@stack:4, int key@stack:8)",
+      "no_signature": null,
+      "comment": "**The settings file's `gui` block read** (slot 4 of its table, VA 0x16078F8): key 0xB8 `language` takes the value's token and, for the thirteen words `l_english` .. `l_finnish`, writes 1 to 13 to +8 (the settings' +0x6C) - **any other word leaves it as it was**, the default English; key 0x1A3 `has_set_language` is ParseBool into +0x18 (the settings' +0x7C). Anything else is ignored. `ret 8`. The twin of GuiSettings_SaveContents (0x742050). The name is ours. See reversing/findings/FINDINGS-localisation.md, section 5.",
+      "confidence": "confirmed",
+      "source": "reversing/findings/FINDINGS-localisation.md",
+      "evidence": "0xB41E86 cmp key,0xB8; 0xB41E8D cmp key,0x1A3 -> 0xB41E9F ParseBool on +0x18; 0xB41EAB token [parse+0x228] less 0xB9 through the byte table 0xB41F98 and jump table 0xB41F60, each arm mov [ecx+8],1..0xD; out of range to the ret at 0xB41F5A; table 0x16078F8 slot 4 = 0xB41E80."
+    },
+    {
+      "rva": "0x6862B0",
+      "kind": "function",
+      "name": "TextTable_Construct",
+      "signature": null,
+      "no_signature": "Three stack arguments - the new table, the parsed lines (TextTable_ParseLines' out) and LoadTextTablesFromBuffer's second argument, the language - and ret 0xC.",
+      "comment": "**The text table's lines, and the rule for a key given twice** (internationalizedtext.cpp). For each line: a key beginning with '#' takes the comment path (VA 0xA864EF); else the key's entry is found or made (0x686DA0, VA 0xA8654E) and, **where the longest of its texts is above nought, the line is logged `Duplicate text-key \"<key>\".` and dropped** (VA 0xA86555-0xA865BE, jmp 0xA867E1) - so the first text stands. Otherwise **text number i** - [ebp-0x34] is the row's number, not a column: the lines come already cut into a vector of keys and a vector of one language's texts by TextTable_ParseLines (0x7334C0), and row i takes text i, or the empty string at +0x20 where there are fewer texts than keys - is copied with each `\\n` turned into a line break (VA 0xA8665C-0xA866A6); empty, it is logged `Empty key \"<key>\" found.` (VA 0xA8672C) and the key is left to a later line; else stored on the entry (0x684A40, VA 0xA8671A). Also logs 'Text-log for language: '. The name is ours. See reversing/findings/FINDINGS-localisation.md, section 2. See reversing/findings/FINDINGS-localisation.md, section 5.",
+      "confidence": "confirmed",
+      "source": "reversing/findings/FINDINGS-localisation.md",
+      "revises": "row i pairs key i with text i (read again 2026-11-30)",
+      "evidence": "0xA864C7 ebx = [ebp-0x34]; 0xA864D0 cmp keys' count, ebx -> keys[i] or +0x20; 0xA8665C cmp texts' count, [ebp-0x34] -> texts[i] (edx = [ebp-0x30] + esi) or +0x20; 0xA86803 inc, 0xA867EC [ebp-0x30] += 0x1C."
+    },
+    {
+      "rva": "0x686A20",
+      "kind": "function",
+      "name": "LoadTextTablesFromBuffer",
+      "signature": null,
+      "no_signature": "Two stack arguments, the joined buffer and the language (the settings' +0x6C); caller-cleaned (add esp, 8 at VA 0xA59788); a bare ret.",
+      "comment": "**Makes the game's text table out of every localisation table joined into one buffer.** Called once, from WinMain at VA 0xA59783, after WinMain has read each listed .csv whole and appended it to the buffer with a line break after any that lacks one. **Its second argument is the language** - the settings' +0x6C (1 English .. 13 Finnish), pushed by WinMain from GetGameSettings (VA 0xA59756..0xA59773) - handed to TextTable_ParseLines (0x7334C0, VA 0xA86B3D), which keeps that language's field of each line alone; so the tables are read in one language, once a run. Logs, makes a 0x54-byte table with TextTable_Construct (0x6862B0, VA 0xA86C3A) and puts it in g_TextTable (VA 0x1B16684), destroying the one before with TextTable_Destroy (0x6868C0). The name is ours. See reversing/findings/FINDINGS-localisation.md, section 1. See reversing/findings/FINDINGS-localisation.md, section 5.",
+      "confidence": "confirmed",
+      "source": "reversing/findings/FINDINGS-localisation.md",
+      "revises": "the second argument is the language",
+      "evidence": "VA 0xA59756 GetGameSettings, 0xA5975B movq [eax+0x6C], 0xA5976D push [ebp-0xC8]; 0xA86B24 push [ebp+0xC], 0xA86B3D call 0xB334C0."
+    },
+    {
+      "rva": "0x682E40",
+      "kind": "function",
+      "name": "CInternationalizedText::Render",
+      "signature": "Hoi3CString* __thiscall CInternationalizedText::Render(CInternationalizedText* this@ECX, Hoi3CString* out@ESI, CTextRenderColours colours@stack:4) @EAX",
+      "no_signature": null,
+      "comment": "**A text object to characters.** `thiscall` on the object with sixteen bytes pushed by value - every caller read hands the settings' +0x6C..+0x7B, **the first of them the language**, not colours as the record's type name CTextRenderColours says; the helper 0x684E20 compares them as four dwords with the text entry's own (VA 0xA84E8A..0xA84EAC), very likely a cache of the rendered text by language (*inferred*, glanced at only) (`ret 0x10`), and the built string handed back in **esi** - the same register trick as the key in CInternationalizedText::Replace. It writes the length and capacity over whatever the out string held, so it must be given an empty one. **A text that comes out as exactly `*` is handed back empty** (compared with the one-character string 0x15BE4C4 at VA 0xA82E98): that is how a message line written `*` in the localisation disappears, everywhere a text is rendered and not only in popups. The name is BiceLib's. See reversing/findings/FINDINGS-localisation.md, section 5.",
+      "confidence": "confirmed",
+      "source": "reversing/findings/FINDINGS-messageshow.md",
+      "revises": "the sixteen bytes begin with the language",
+      "evidence": "VA 0xA82E6A movq [ebp+0x10]; 0xA84E8A..0xA84EAC four compares of [ebp+0x14..0x20] with [ecx..ecx+0xC]; callers' movq [GetGameSettings+0x6C] and [+0x74]."
+    }
+  ],
+  "struct_fields": []
+}

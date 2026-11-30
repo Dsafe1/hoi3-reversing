@@ -31,16 +31,22 @@ rule as one given twice in a file.
     entry = find or make the key's entry                                      ; 0x686DA0, VA 0xA8654E
     if the longest of the entry's texts is above nought:                      ; VA 0xA86555-0xA8657B
         log 'Duplicate text-key "<key>".'  and take the next line             ; VA 0xA865BE, jmp 0xA867E1
-    text = the line's column for the language ([ebp-0x34]) where it has that many,
-           else the line's field at +0x20                                     ; VA 0xA8665C-0xA8666E
+    text = text number i of the parsed lines ([ebp-0x34] is the row i) where there are
+           that many, else the empty string at +0x20                          ; VA 0xA8665C-0xA8666E
     "\n" in it turned into a line break as it is copied                       ; VA 0xA8668E-0xA866A6
     empty  -> log 'Empty key "<key>" found.'                                  ; VA 0xA8672C
     else   -> stored on the entry                                             ; 0x684A40, VA 0xA8671A
 
 **A key keeps the first non-empty text it is given in the language read; every later line of it is logged as a
 duplicate and dropped.** A line with no text in that language gives none, so a placeholder `KEY;;;...;x` - the `x`
-column notwithstanding - leaves the key to a later line. *Not read*: what the line's `+0x20` field is (very likely the
-English, for a line too short for the language), and where the two logs go - no log of the player's has either line.
+column notwithstanding - leaves the key to a later line. *Not read*: where the two logs go - no log of the player's has
+either line.
+
+**Corrected 2026-11-30** (section 5): this said the text was "the line's column for the language ([ebp-0x34]), else
+the line's field at +0x20", read as a column per line with the English for a short one. `[ebp-0x34]` is the **row's
+number**: by the time this loop runs the text is already cut into a vector of keys and a vector of one language's texts,
+and row i pairs key i with text i, or with `+0x20` - an empty string, not the English - where there are fewer texts.
+The rule above stands; what a short line does is section 5's.
 
 **A key is matched case and all.** `TextTable_FindOrMakeEntry` (`0x686DA0`) answers `+0x24` of the table for an empty
 key; otherwise it asks `StringHashSet_Find` (`0x686F70`) of the table's set at `+0x48`, and where the key is not there
@@ -70,3 +76,51 @@ its text, whichever layer either is in.
   names, decision titles, flag texts. Over Their Finest Hour's 45, 4 keys more than once and none with different
   English. Neither install has a key given in two layers' tables under different names whose first text depends on the
   layer order - BlackICE replaces the whole folder, so all its tables are one layer.
+
+## 5. The language, and how the lines are cut
+
+Read 2026-11-30, for OpenHOI3's `gui.language` (its worklist's item 78).
+
+**The language is the settings' `gui` `language`, read once.** `GuiSettings_LoadKey` (`0x741E80`, slot 4 of the
+`gui` block's table) takes the thirteen words `l_english` .. `l_finnish` to 1 .. 13 at the settings' `+0x6C`
+(English, French, German, Polish, Spanish, Italian, Swedish, Czech, Hungarian, Dutch, Portugese - so spelled -
+Russian, Finnish); **any other word leaves the value as it was**, which is the default English. `has_set_language`
+is a ParseBool. WinMain hands `+0x6C` to `LoadTextTablesFromBuffer` as its second argument (VA `0xA59756`-`0xA59783`),
+which hands it to the parser - so **the tables are read in one language, at start, once a run**.
+
+**`TextTable_ParseLines` (`0x7334C0`) cuts the joined text** into a vector of keys and a vector of texts:
+
+    for each line, from the text's start:
+        end  = the next line break;   ';' = the next semicolon - wherever it is
+        key  = from the line's start to that ';'                  -> pushed, always
+        if that ';' is before end:
+            field 1, 2, ... = from after each ';' to the next ';', wherever it is
+            field number <language> -> pushed as the text (empty if no ';' is left)
+            stop at the first ';' that is at or after end
+        stop reading where the last search found no ';' left
+
+So the language's field is **its number among the line's fields** - the key's is nought - and three things follow
+that a reader going line by line would not do [exe]:
+
+- **A field not closed on its line runs on**: a line `KEY;a;b;c;d;e` read in Spanish (5) has `e` closed by the next
+  `;` in the text, which is on the next line - the text is `e`, the line break and the next line's key. Their Finest
+  Hour's own tables have 128 lines short for Spanish, 129 for Italian and more for each language after; none for
+  English, French, German or Polish.
+- **A line that ends before its field pushes a key and no text**, and so does a line with no `;` at all - a blank
+  line is one, and its key is the line break and the next line's key. **TextTable_Construct pairs the two vectors by
+  place** (section 2), so every key after such a line takes the text of the line before it, to the end of all the
+  tables. No line of Their Finest Hour's or BlackICE's tables has no `;`, and none is blank (a scan of every line,
+  2026-11-30; BlackICE's tables are filled in English alone, so in any other language each of its keys has no text).
+- A key is never trimmed: a space before the `;` is part of it.
+
+**Render's sixteen bytes are the settings' `+0x6C`..`+0x7B`**, the language first. The record had them as "colour
+settings" (the type CTextRenderColours); `0x684E20` compares them as four dwords with the text entry's own, very likely
+a cache of the rendered text by language - *inferred*, glanced at only. They choose nothing a table gives: each entry
+holds the one language's text.
+
+**What a key with no text shows** is *not established*: an entry made for a key nobody gave a text holds no part
+(`0x686CE0` builds `+0x1C` from an empty list), and Render's builder (`0x683A20`) joins the parts it has, which would
+be nothing - but GetText's own handling of a missing key was not read, and nothing was run.
+
+**Not read**: how the font draws the bytes of a language not written in Windows-1252 - Polish, Czech, Hungarian and
+Russian's texts are read as bytes like the others.
