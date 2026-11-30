@@ -113,9 +113,13 @@ No chat line is written when a country is chosen.
 **The tooltip** (`CGameSetup::GetElementTooltip`, record, read again) gives the first of:
 
 1. **MP_FEW_PLAYERS** "You need more than one player to start a game." - where the mode is not 0 and the state has fewer than two humans;
-2. **NOT_SELECT** "All players must select a country." - the first human with no country;
-3. **NOT_EXIST** "$TAG$ does not exist at this time." - the first human whose country owns no province, TAG the country's name;
-4. CanStart's reason, **CANT_START_REASON_SELECT_BOOKMARK** / `_CGM` / `_SCENARIO` / `_SAVE_GAME`; empty where Play may be pressed.
+2. **NOT_SELECT** "All players must select a country." or **NOT_EXIST** "$TAG$ does not exist at this time." - **one
+   pass over the humans in the state's chain** (`+0x60`, linked on `+0x54`), the first that fails either test
+   deciding: no country (`+0x24` nought) gives NOT_SELECT, a country owning no province (its `+0xCF8` count not above
+   nought) NOT_EXIST, TAG the country's name. So a landless country ahead of a player with none is the one named.
+   Read again 2026-11-30 (VA `0x710CBD`..`0x710CFF`); this list had the two as separate steps. In what order the
+   chain holds the humans - whether CAddPlayer appends or prepends - was not read;
+3. CanStart's reason, **CANT_START_REASON_SELECT_BOOKMARK** / `_CGM` / `_SCENARIO` / `_SAVE_GAME`; empty where Play may be pressed.
 
 The reason is shown nowhere else: Play's tooltip is the only place. A client hovering its greyed Play gets the same routine's answer.
 
