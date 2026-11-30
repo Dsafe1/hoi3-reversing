@@ -789,7 +789,7 @@ always written, followed by a blank line; `convoy_raid` - `attack`; `join_fleet`
 
 **Air orders** add `return_to_base` and `priority` a second time (the same fields), then one `provinces = N` line each,
 then `<air type>=N.000` for every type with `type = air` [mod: units], the int times 1000, read back with `%i`. Tails:
-`paradrop_mission` - **`message` first, before the base keys**; `rebase_to_carrier` - `carrier_target`; `join_air` - a
+`paradrop_mission` - **`message` first, before the base keys**; `rebase_to_carrier` - `carrier_target`, followed by a blank line (read 2026-11-30: a line-break token after the pair); `join_air` - a
 second `target`, which on load takes both, followed by a blank line; `nuke_mission` - `nukes`; `transport_supplies_mission` - `supplies` and
 `fuel`.
 
