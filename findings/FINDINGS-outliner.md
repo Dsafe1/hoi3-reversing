@@ -91,7 +91,7 @@ Kinds 1-9, in **list order**. Titles are `GetOutlinerKindTitle(kind)`.
   - No key at all: {10, 4, 5, 6} (open; land, naval and air units). Hardcoded, in the settings constructor.
   - The install's shipped `settings.txt`: {1 2 3 4 5 6 7 8 9} (closed, all on).
   - *Confirmed.*
-- **When it changes.** The in-memory list changes the moment a switch changes (`COutlinerSection::SetWanted`). The file is written by `0xAB1CE0`. The outliner calls that only from the configuration window's close button; the other four callers are elsewhere and were not read. *Inferred:* that `0xAB1CE0` writes the file.
+- **When it changes.** The in-memory list changes the moment a switch changes (`COutlinerSection::SetWanted`). The file is written by `0xAB1CE0` (`CSystemSettings_SaveToFile`). The outliner calls that only from the configuration window's close button, which nothing shows; **the write that carries the outliner's state is `CInGameIdler::~CInGameIdler`'s, every time a game is left** - the other callers are the settings window's Apply, the lobby as it announces its player and the login dialog (`FINDINGS-settingswindow.md`, C.4; settled 2026-11-30, where this said they were not read). *Confirmed.*
 - **How a switch takes effect.** The switches are polled every frame: checked → wanted; unchecked and shown → not wanted. A section's `shown` copies `wanted` at the end of each pass, and the next pass's comparison rebuilds. So a switch takes effect within a frame or two. *Confirmed.*
 - **Oracle mismatch.** The maintainer's current `Documents\...\settings.txt` reads {2 3 7 8 9 1 10}: open, but land, naval and air units switched off. His screenshot shows Land Units and Naval Units, so the screenshot must predate the file. Worth asking him.
 
