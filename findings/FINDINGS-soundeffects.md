@@ -120,8 +120,11 @@ run; or input sub-kind 5, running listener slots 8 then 7 - *likely* the double-
 disabled button (state 3), a button taking no mouse, or a **keyboard shortcut**, which runs the listeners without the sound.
 
 **Over, down and up sounds.** ShowOver plays the over sound on entering the over state; ShowDown and ShowUp play the down and
-up sounds every time they run, with no is-playing check; how often ShowState runs them was *not established*. No vanilla
-button sets any of the three.
+up sounds every time they run, with no is-playing check. **They run every frame** (read 2026-11-30): the button's slot 6,
+`GuiButton_Update` (0xACFE00, the update `CGui::ProcessInput` gives every shown object each frame), ends by calling slot 69,
+`GuiButton_ShowState`, on every call (0xACFE88..0xACFE94) - and only `ShowState` calls the three. So **a button that sets an
+up sound plays it every frame it is up, a down sound every frame it is held**, a voice more each frame; the over sound once
+as the look turns to over. `confirmed`. No vanilla button sets any of the three, nor any of BlackICE's.
 
 **checkboxType** (the same type class; `CheckBox_Construct`, rva 0x680FA0): **tick** = `clicksound`, else the sprite's, else
 the gui default; **untick** = **`upsound`**, else the sprite's `clicksound`, else the gui default; `oversound` loaded and never
@@ -131,8 +134,11 @@ none. **Code also triggers them**: `CCheckBox_CheckNotify` and `CCheckBox_Unchec
 play them too.
 
 **windowType** `upsound` and `downsound` (CWindowType +0x26C/+0x288) become ids at CFixedWindow +0x498/+0x49C;
-**`CFixedWindow::Show` plays upsound and `Hide` downsound**, where the byte at CGuiObject +0x42 is set (what it is, *not
-established*), with no is-playing check. All 39 windows of the base and TFH files that carry the keys give empty strings, so
+**`CFixedWindow::Show` plays upsound and `Hide` downsound**, where the byte at CGuiObject +0x42 is set, with no is-playing
+check. **The byte starts at 1** - the base's dword store of 0x10000 at +0x40 (0xA7FFAF) - and its one writer in the
+interface code is `CFixedWindow_SetSoundsOn` (0xAC38F0, slot 31 of the window's CGuiObject table), which sets it from its
+argument and passes it to every child (read 2026-11-30; who calls it *not read*). So a window's sounds are on unless
+turned off. All 39 windows of the base and TFH files that carry the keys give empty strings, so
 **no window sounds in vanilla**. **No other element kind** reads a sound key; scrollbars' and list boxes' arrow buttons are
 guiButtonType widgets and follow the button rules (*inferred*).
 
@@ -193,12 +199,14 @@ Effect volume is linear in dB, with a floor of -50 dB just above zero, then sile
 press; a misspelled `clicksound` silences a button rather than falling back, `close_window` and `start_game` being no sound
 names; checkboxes play their *upsound* when unticked; the event window's `message` stacks where every other game sound is
 skipped while playing; a missing wav plays sample 0 and shifts later samples' settings by one (*inferred*); `oversound` on a
-checkbox is loaded and never played.
+checkbox is loaded and never played; a button's `upsound` plays every frame it is up and its `downsound` every frame it is
+held (section 5).
 
 ## 8. Not established
 
-How often a button's ShowState runs, and so whether its `upsound`/`downsound` would repeat; CGuiObject +0x42, the gate on
-window sounds; whether widgets built before a screen's constructor writes `click` into the gui miss the default; input
+~~How often a button's ShowState runs, and so whether its `upsound`/`downsound` would repeat; CGuiObject +0x42, the gate on
+window sounds~~ (section 5, 2026-11-30: every frame, so they repeat; the gate starts on); who calls
+`CFixedWindow_SetSoundsOn`; whether widgets built before a screen's constructor writes `click` into the gui miss the default; input
 sub-kind 5; exactly when `ding` plays; how the tfh/ folder layers into the sound folder; the wav loader (0xABDD30); slots 13,
 14, 3 and 17, read and not recorded.
 

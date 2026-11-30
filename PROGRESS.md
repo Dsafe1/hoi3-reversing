@@ -1254,7 +1254,7 @@ Windows, pages, sprites and the map's own drawing.
 | `CFixedWindow` | `TWindow` |  | 34 |  | 24 |  |  | read |  |
 | `CFont` | `CPersistent` |  |  |  |  |  |  | RTTI |  |
 | `CGui` | `TGui` `CPersistent` `CFactory` |  | 12 |  | 5 |  |  | read |  |
-| `CGuiObject` | `TCollisionObserver` |  | 9 |  | 2 |  |  | read |  |
+| `CGuiObject` | `TCollisionObserver` |  | 10 |  | 2 |  |  | read |  |
 | `CGuiType` | `CPersistent` |  | 3 |  | 1 |  |  | keys |  |
 | `CLawChangeConfirmDialog` | `CEU3Dialog` | 0x74 | 3 |  | 4 |  |  | part |  |
 | `CLicenceTechnologyDialog` | `CEU3Dialog` | 0x138 | 7 |  | 10 |  |  | read |  |
