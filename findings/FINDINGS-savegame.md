@@ -766,7 +766,10 @@ by a fleet or by air is written only by its carrier**, with `parent` pointing ba
 CNavy::LoadKey and CAir::LoadKey put it aboard (CNavy's zeroing `dig_in` and `staging_province`), and the parent link is
 restored as the game is entered (`CUnit_RelinkLoadedParent`). The one exception: where the carrying fleet is in the
 carried unit's own subtree (CUnit::HasDescendant), the fleet is written in the carried unit's place - else it would never
-be written. Land keys inside a `navy` or `air` block always build a CArmy.
+be written. *Read again 2026-11-30*: the test is the carried unit's `carried_by` fleet (CArmy `+0x300`) asked of each of its own
+children - that child, or one below it - and the fleet written under `navy`; **only a fleet**: a unit aboard an air unit
+has no such exception. On load the fleet is read under the unit whose block holds it, so it comes back under the
+passenger's superior, however far below the passenger it stood (*inferred* from the readers). Land keys inside a `navy` or `air` block always build a CArmy.
 
 ### C.4 Brigades (CSubUnit::SaveContents; CShip adds `air`)
 
