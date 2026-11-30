@@ -104,7 +104,8 @@ Ctrl+digit arrives once, as a key down with the same code.
 
   *Inferred* arithmetic, for the straight-down camera of `always_counters`.
 - **While the button is held and it is a drag**, the frame draws the box (A.5). The pointer is set to cursor number 3
-  (`CInGameIdler_UpdateCursor`, `0x653990`). What number 3 looks like was not read.
+  (`CInGameIdler_UpdateCursor`, `0x653990`). ~~What number 3 looks like was not read.~~ Number 3 is
+  `gfx/cursors/dragselect.ani` (`FINDINGS-cursors.md`, section 1, read 2026-11-30).
 
 ### A.3 What is under the pointer
 
@@ -362,7 +363,8 @@ not found.
   the others.
 - **Land units aboard a transport plane**: they stand in a land province, so the box probably takes them (*inferred*).
 - **Who calls `ShowSelection` (ring 2) with several selected.**
-- **The cursor numbers' pictures**; slots 25, 26, 27, 47 and 110; the right-click menu `0x6754B0`; `+0x1CE0`.
+- ~~**The cursor numbers' pictures**~~ (`FINDINGS-cursors.md`, 2026-11-30); slots 25, 26, 27, 47 and 110; the
+  right-click menu `0x6754B0`; `+0x1CE0`.
 - **`0x5CB630`**, called after the naval window opens (a landing arrow), was not read through.
 
 Screenshots that would settle most of this: a drag box at the lowest camera; a box over a coast with an army and a
