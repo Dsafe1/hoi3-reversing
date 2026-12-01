@@ -215,6 +215,18 @@ What `ShowSelection` draws next to it, for each player unit with an agent in its
 
 `CTogglePlanObjectiveCommand::Execute` removes the objective where the province is one, and otherwise appends it with priority 400, hold; its tail asks `CAIUnit::GetArea` and `SetArea`.
 
+### Where the path begins, read 2026-12-01
+
+Asked by the rewrite, whose plan arrow had been drawn with points the original does not add: does `plan.path` begin with the province the unit stands in? **No - by both ways it is made.**
+
+- **The click.** `CUnit::SetPlanAxisTo` (rva `0x1C28E0`), plain, calls `CPathFind::Find` with a `CPlannedPathFind` from the unit's province to the one clicked and posts the list it gets back as it is (`0x5C2A52`-`0x5C2A93`); nothing goes in front of it. `province` is a pointer, Find's goal unchanged, not an id - the record's signature said `int` and is revised.
+- **The AI's own axis.** `CAIUnit::UpdatePlanAxis` takes its path from `CCountryTag::FindProvinceRoute` (rva `0x1A1A90`), a second A* with no finder object, read whole now. It is a land route: an edge of kind 3, a step out of a province not land, a neighbour `CCountry::MayEnterProvince(country, false)` refuses or one already seen, or a negative edge cost, and the step is not taken; g is the edge costs' sum and f adds `IntegerSqrt(dx² + dy²) * 1000 * floorf(1250.5) / 1000` between the template centres, the same estimate `CPathFind::Find` orders by. A province is marked when it is pushed, as in Find. A sea province it may enter can be the goal but is never stepped out of.
+- **Both lists are made the same way.** `ProvincePathNode_WritePath` (rva `0x1A11F0`) writes the whole chain, **the start included**, start first; then each caller frees the list's first node (`0x5A15A0`-`0x5A1604` in Find, `0x5A1EDF`-`0x5A1F06` here), or only marks it at its own `+0xC` where the list's `+0xC` byte is set - clear for both lists read here. So the path is **the first step to the goal**, the unit's own province left out. `from == to` gives an empty path.
+
+**What follows for the arrow.** Its points are the path's centres and the quarter-leg point, and `CUnitArrow::BuildMesh` lays the band only over legs that have a point before and after (`FINDINGS-movement.md`, section 10 onward), so the band runs from the **second** step's centre to the goal's, and an axis whose path is fewer than three provinces - the goal one or two steps away - draws no arrow at all. *Inferred* from the two readings together, not watched in play.
+
+Not read: what `0x89C070` and `0x50D1E0` do to the second list when `extend` is set, and two more callers of the path writer (`0x5A19DD`, `0x5A24EB`).
+
 ## Frontier
 
 Unnamed, used here: 0x848A60 (vector<chain> push_back), 0x848B10, 0x848D70, 0x8489B0, 0x848CA0, 0x848D00, 0x84AFB0, 0x844BF0, 0x7C6440, 0xA60F30 (texture register), 0xA610E0, 0xA5B0D0, 0x44C2F0.

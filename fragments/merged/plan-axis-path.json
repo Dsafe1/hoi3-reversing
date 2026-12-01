@@ -1,0 +1,47 @@
+{
+ "source": "reversing/findings/FINDINGS-frontline.md",
+ "addresses": [
+  {
+   "rva": "0x1C28E0",
+   "kind": "function",
+   "name": "CUnit::SetPlanAxisTo",
+   "signature": "bool __thiscall CUnit::SetPlanAxisTo(CUnit* this, CMapProvince* province, char extend)",
+   "no_signature": null,
+   "comment": "**Slot 29.** False at once for a unit with no brigades (+0x40 below 1) or at division level or below (+0x1F4 4 or more). Otherwise a CPlannedPathFind on the stack (vftable 0x11C8860) and two empty lists. **Plain** - `extend` 0, or a plan with no path yet (+0x24C 0): CPathFind::Find(finder, this, the unit's province (+0x130), `province`, &path), and the path is exactly what Find hands back - **it leaves out the province the unit stands in and ends on the one clicked**; nothing is put in front of it - with path2 left empty. **With `extend` and a path already**: the plan's path (+0x244) is copied, the search runs from the province of its last entry into the second list, and 0x89C070 and 0x50D1E0 then take that list (neither read; FINDINGS-frontline.md has the new leg going to path2). Either way a 0x8C-byte CSetPlanAxisCommand(this, path, path2) is made and posted, and it answers true. `province` is a pointer, handed to Find as its goal unchanged, not an id. See reversing/findings/FINDINGS-frontline.md, section 7.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-frontline.md",
+   "revises": "the comment says what the path holds - Find's list as it is, the unit's own province left out - and the signature's `province` was an int; it is the province pointer Find takes as its goal",
+   "evidence": "Read 0x5C28E0 to the ret 8 at 0x5C2ADC. Plain branch 0x5C2A52-0x5C2A68: pushes &list([esp+0x18]), [ebp+8], [ebx+0x130], ebx, &finder and calls 0x5A12B0; the same list is the path argument of 0x5E7FC0 (CSetPlanAxisCommand's constructor) at 0x5C2A93, nothing written to it between. The finder slot at [esp+0xC] is set to 0x15C8860 (rva 0x11C8860, the CPlannedPathFind vftable). Wrong if 0x5E7FC0 is not the command's constructor or if Find's list did not drop its first node (see the ProvincePathNode_WritePath entry)."
+  },
+  {
+   "rva": "0x1A1A90",
+   "kind": "function",
+   "name": "CCountryTag::FindProvinceRoute",
+   "signature": "bool __thiscall CCountryTag::FindProvinceRoute(CCountryTag* this, CMapProvince* from, CMapProvince* to, CList* outPath)",
+   "no_signature": null,
+   "comment": "**A land route for a country: an A* of its own beside CPathFind::Find, with no finder object.** CCountryTag::GetCountry(this), then false at once where CCountry::MayEnterProvince(country, false, `to`) refuses. A byte per province (the province vector's size, zeroed) marks a province seen, `from` first. Nodes are {province, f, g, parent}, 0x10 bytes, in a CDynamicHeap_ProvincePathNode ordered by f, each also kept on a list freed at the end. Each round takes the heap's top; **it is the goal when its province is `to`** (0x5A1CA3). Otherwise each edge of its template (0x14 bytes, in the vector's order) is passed over where it is of kind 3, where the province being left is not land (template +0x22), where MayEnterProvince(country, false) refuses the neighbour, where the neighbour is already seen, or where the edge's cost (+0xC) is negative. Else g = the parent's g + the edge's cost and f = g + IntegerSqrt(dx*dx + dy*dy) * 1000 * (int)floorf(1250.5) / 1000 between the templates' centres (+0x2C/+0x30), dx wrapped at half the map width (CMap +0x2A74) - the same estimate as Find's g_RouteStraightLineWeight, worked out in place - and the neighbour is pushed and marked seen. So, as in Find, a province is marked when it is pushed and a cheaper way found later never replaces the first. A sea province MayEnterProvince lets in can be pushed and be the goal, but is never stepped out of. **The list handed back leaves out the start and includes the goal**: ProvincePathNode_WritePath writes the whole chain, start first (0x5A1EE5), and the first node is then freed (0x5A1EEC-0x5A1F06) - or only marked at its own +0xC where the list's +0xC byte is set. `from == to` hands back an empty list and true. A search that runs dry answers false where the list came in empty. Three callers: 0x4A032F, 0x4BC5C5 (inside 0x4BBB50) and 0x4C3585 (CAIUnit::UpdatePlanAxis, which posts the list as the plan's path through CSetPlanAxisCommand). See reversing/findings/FINDINGS-frontline.md, section 7.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-setarea.md; reversing/findings/FINDINGS-frontline.md",
+   "revises": "the search was recorded as not read; it is read now, and the list it hands back is the shape Find's is",
+   "evidence": "Read 0x5A1A90 to the ret 0xC at 0x5A1F48. Gate 0x5A1AB3-0x5A1AC4 (push 0, push country, EDI = [ebp+0xC], call 0x4EFA50, je to the false exit). Goal test 0x5A1C9E-0x5A1CA6 (node's province against [ebp+0xC]). Edge loop 0x5A1CE2-0x5A1E7B: kind at [edge], neighbour id [edge+4] through CMap +0x2200, is_land [template+0x22], gate 0x5A1D15, seen byte 0x5A1D2B, cost [edge+0xC] with js, IntegerSqrt 0x5A1D91, floorf 0x401FD0 of the float at 0x160A7C0 (1250.5), _ftol2_sse, imul, 64-bit divide by 1000 at 0x5A1DC4; node fields written 0x5A1DE6-0x5A1DF1; push 0x5A1E3C; seen set 0x5A1E4D. Goal exit 0x5A1EDF: WritePath with ESI = outPath, then the head unlinked and freed at 0x5A1EEC-0x5A1F06 when [outPath+0xC] is 0. Wrong if the heap's pop (0x5A1C00-0x5A1C9E) does not answer the least f - that was not read node by node, only its call to 0x5A31C0 (SiftDown)."
+  },
+  {
+   "rva": "0x1A11F0",
+   "kind": "function",
+   "name": "ProvincePathNode_WritePath",
+   "signature": null,
+   "no_signature": "the node on the stack, the list in ESI",
+   "comment": "Walks a found node's parents back to the start, putting each node's province id (CMapProvince +0xD0) at the front of a CList<int> - **the start's too**, the node with no parent being written last - so the list reads start to goal, the start included. The two callers read on 2026-12-01 then drop that first node: CPathFind::Find (0x5A15A4) and CCountryTag::FindProvinceRoute (0x5A1EE5), so their routes leave out the start. Two more callers, 0x5A19DD and 0x5A24EB, were not looked at for it. `ret 4`. See reversing/findings/FINDINGS-supplyconvoys.md, section 3, and reversing/findings/FINDINGS-frontline.md, section 7.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-supplyconvoys.md; reversing/findings/FINDINGS-frontline.md",
+   "revises": "read whole: the start is written too, and the two callers read drop it",
+   "evidence": "Read 0x5A11F0 to the ret 4 at 0x5A129F: the loop 0x5A1200-0x5A1253 prepends [[node]+0xD0] while [node+0xC] (the parent) is not 0, then 0x5A1255-0x5A1291 prepends the last node's - the parentless start - as well. findRefs --callers 0x5A11F0: four direct calls. Wrong if a node's +0xC were not its parent; Find and FindProvinceRoute both write it so."
+  }
+ ],
+ "vftable_slots": {
+  "CUnit": {"29": {"name": "SetPlanAxisTo", "signature": "bool __thiscall CUnit::SetPlanAxisTo(CUnit* this, CMapProvince* province, char extend)"}},
+  "CArmy": {"29": "SetPlanAxisTo"},
+  "CNavy": {"29": "SetPlanAxisTo"},
+  "CAir": {"29": "SetPlanAxisTo"}
+ }
+}
