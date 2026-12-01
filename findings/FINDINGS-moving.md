@@ -825,6 +825,34 @@ The list `CEU3AI +0xC8` is freed, then refilled; nodes `{area, score, distance}`
 3. **True** when gamestate `+0xD0C` is set; when the holder is not major (is_major clear and max IC <= 100) or in no real faction; when it is JAP; or when our faction is not the one named `"allies"`.
 4. **Otherwise** (an Allied country against a non-Japanese Axis-style major) false for the holder's acting capital area; for ENG also false for Oslo's area (province 812) while GER holds it. It turns true there when `assault_ship` exists, its slot 9 answers true and we may build it, or when some real neighbour of the holder (owning provinces, not in exile, not us) is at war with it.
 
+**The fourth step read whole, 2026-12-01** (`0x894EE8`-`0x895109`). "The holder" throughout is the controller of the
+area's first province, read at the function's head; `ai->runs_units` (`+0x2C`) in step 2 is clear for the played country,
+so its agents' rankings skip the IC test and keep the transport one.
+
+- **Which areas are braked.** `bl` = the area is the one the holder's acting capital stands in
+  (`CCountry::GetActingCapitalLocation`, `0x894EFA`). Where we are ENG (`CCountryDataBase +0xC` against `ai +0x24`,
+  `0x894F4C`) **and** the area is province 812's (`0x894FEF`) **and** `COwnerArea::GetController` of it answers GER
+  (`0x895041`), it is braked whatever `bl` says; otherwise `bl` decides, and a clear `bl` is true at once (`0x895046`).
+- **Released by the assault ship** (`0x89504E`-`0x89507F`), three tests in order:
+  1. the database's cached `assault_ship` pointer (`CSubUnitDataBase +0x8C`) is not null;
+  2. the definition's virtual slot 9 answers true. **Slot 9 is "a real type"**: `CSubUnitDefinition` holds the folded
+     `ReturnTrue` there and `CNullSubUnitDefinition`, its only subclass, the folded `ReturnFalse` - the one slot besides
+     the destructor where the two tables differ. The name `IsReal` is ours, after `CCountryTag::IsReal`; that it means
+     more than the null test rests on the pattern (*inferred*), that it is always true of a type a units file defined
+     does not (*confirmed*);
+  3. `CTechnologyStatus::IsUnitAvailableByIndex` (`0x133060`, the name ours) of our country's technology status and the
+     type's index: `unit_available[index]` set - an `activate_unit` of a technology we hold, or a type active from the
+     start - **and** `SubUnitDefinitionIsUsableBy` our tag. It is `CTechnologyStatus::IsUnitAvailable` by index, and
+     this is its one caller.
+- **Released by a neighbour** (`0x895085`-`0x895109`): as said above; each node of the holder's `Neighbours` is asked
+  `CCountryTag::IsReal`, `owned_province_count > 0`, not `government_in_exile`, a war in its status towards the holder,
+  and last that it is not us.
+
+[exe: the faction name `allies`, the tags ENG, GER and JAP, province 812, the key `assault_ship`, the 50 IC and the
+major's 100 IC; mod: which technology activates `assault_ship` and its `usable_by`.] **A mod with no `assault_ship`
+type** - BlackICE has none - leaves that cached pointer as the allocation gave it, the constructor not writing it: what
+the first test then reads is not established, and nothing here was read live.
+
 ### E.4 `CEU3AI::PlanAmphibiousInvasion` (`0x492190`)
 
 1. **Gates.** An AI country with more invasions than its cap (2; JAP 8; USA 4) plans nothing, and the area loop stops at the cap; no cap with an agent. While the strategy `IsPreparingWar`: for each neighbour it `IsPreparingWarWith`, return unless we are major and the target is not (non-major with max IC <= 100); also return while now < that WarTargets entry's date + one month. An AI country returns when every ranked area is already being invaded. With an agent, its `+0x36C` and `+0x370` are zeroed.
@@ -908,7 +936,9 @@ The five saves hold no invasion - "invasion" appears only as technology names. C
 
 ### What could not be settled
 
-- `CountEnemyUnitsInArea`'s flag; COrder slot 24 ("busy"); `CSubUnitDefinition` slot 9 asked of `assault_ship`.
+- `CountEnemyUnitsInArea`'s flag; COrder slot 24 ("busy"). ~~`CSubUnitDefinition` slot 9 asked of `assault_ship`~~ -
+  read 2026-12-01, E.3: "a real type", true of every type a units file defines.
+- What `CEU3AI_MayInvadeArea` reads at the cached `assault_ship` pointer where no units file defines that key (E.3).
 - `CUnit +0x18` strategic resource (an object with slot 14, though the record types it int).
 - The polarity of gamestate `+0xD0C` in MayInvadeArea (`FINDINGS-invasion.md` section 17.4).
 - Whether the player's bound plan agents really create invasions over the player's units.
