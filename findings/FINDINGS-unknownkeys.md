@@ -163,6 +163,21 @@ boilerplate, written before this arm was read; the key is logged. A unit type's 
 of a terrain a mod adds is read as that terrain's block, so a new unit key must not be a terrain's
 name either.
 
+**Tried in a running game on 2026-12-01, and it holds** - the first live check of anything in this
+file. BlackICE's working copy with one unknown `key = value` line in each of 87 unit files
+(`openhoi_counts_as = interceptor`, `openhoi_ai_destroyer = 150` and the like), each put **directly
+under the block's `type` line**, so that everything else the type declares comes after it, was
+moved into the install and the original started to its main menu. Every definition was then read
+out of the process through the database's own array (`g_CSubUnitDataBase +0x1C`..`+0x20`, 1651
+entries: the 1650 types and the null one) and set beside the file it was loaded from: the arm
+(`+0x2C`..`+0x2E`), seven flags, the sprite and sixteen figures (`+0xE8` width to `+0x190`
+carrier_size). **All 87 agree with their files in every one**, where a block read astray or a
+value left unconsumed would have cost them whatever followed the line. The control is the
+comparison itself over the other 1563 types, none of which has such a line: all agree too, so the
+reading of the files and of the fields is sound - and a first version of the comparison, which
+misread nested blocks, said so by failing the control. What this does not show: the log line (no
+log was looked at), and a block, which was not tried and which the reading says is unsafe.
+
 ### 4.4 `CTrigger::LoadKey` (`0x5C8D10`): the failing default consumes nothing
 
 `FINDINGS-triggergrammar.md` has the default arm's five steps. Its end, VA `0x9CAEE3`..`0x9CAFA1`,
