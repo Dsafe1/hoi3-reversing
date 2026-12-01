@@ -23752,12 +23752,6 @@
      "comment": "named from the key CCountry::SaveContents writes it under, `duration`, which the writer loads straight out of here and the loader parses back into it (BiceLib/GameClasses/CCountry.hpp:279)"
     },
     {
-     "offset": 156,
-     "name": "convoys_changed",
-     "type": "bool",
-     "comment": "set to 1 every time the `convoy` key appends to the Convoys list at +0xA0. What clears it, or reads it, has not been established (BiceLib/GameClasses/CCountry.hpp:282)"
-    },
-    {
      "offset": 348,
      "name": "is_major",
      "type": "bool",
@@ -24152,6 +24146,12 @@
      "name": "nukes",
      "type": "int",
      "comment": "The country's stock of nuclear bombs, x1000. The `nukes` key, save token 0x577, per findings/FINDINGS-fieldmap.md's map of CCountry::LoadKey - **that is where it was settled; this is corroboration from the consumer side, not a first reading.**\n\nCAIUnit_ManageAirUnits phase 4 reads it twice, both `>= 1000` i.e. 'at least one bomb': at 0x4CFE07 it adds a filter to the strategic-target survey so that only a province its own controller cores is kept, and at 0x4CFF8E it swaps the order token from `strategic_bomb (0x6F9)` to `nuke_mission (0x579)`. The second is per country and per pass, so one bomb in stock turns the whole strategic bomber force onto nuke missions.\n\n**Its writers, all of them** (a store scan of [reg+0x90] over .text, 227 non-stack sites read by hand, reversing/findings/FINDINGS-nukes.md): CCountry::CCountry (0, 0x4C8B09), CCountry_Reset (0x4D2ED8), the save's `nukes` key in CCountry::LoadKey, CNukeChange through CCountry::SetNukes (a history `nukes` entry, absolute, none in the install's history files), **CCountry::UpdateMonthly (+= technology_status->nuclear_production (+0xDF8, +0xBC), 0x4DCB3D, a month, not a day)**, ConsoleCmd_Nukes (0x43D948), **CNukeMission::Start (-1000 when at least 1000, 0x593C10)** and **~CNukeMission (order +0x80 x 1000 given back, 0x593B48)**. Nothing floors it but Start's own test. (reversing/findings/FINDINGS-nukes.md)"
+    },
+    {
+     "offset": 156,
+     "name": "convoys_changed",
+     "type": "bool",
+     "comment": "Set to 1 where the country's convoys change - CCountry::CCountry, the `convoy` key in CCountry::LoadKey, a reset, CCountry::CreateConvoy, CCountry::MaintainSupplyConvoys and MaintainResourceConvoys, CCountry::RemoveLendLeaseSource, CCountry::UpdateLendLeaseRoutes, CCancelConvoyCommand::Execute; not CConvoy::RebuildPath. **Read and cleared** only by CInGameIdler::Update, for the player, in the supply and naval map modes, where it makes the convoy arrows again. See reversing/findings/FINDINGS-convoyarrows.md, section 1. (reversing/findings/FINDINGS-convoyarrows.md)"
     },
     {
      "offset": 196,
@@ -37033,6 +37033,24 @@
      "name": "orders_view",
      "type": "void*",
      "comment": "The orders window that is up, or null: a CNavalOrdersView, a CAirOrdersView or a CLandOrdersView, made by CInGameIdler::OpenOrdersView and destroyed by CInGameIdler::CloseOrdersView. Its slot 1 answers its mode, 0, 1 or 2. See reversing/findings/FINDINGS-seaair.md, section 1. (reversing/findings/FINDINGS-seaair.md)"
+    },
+    {
+     "offset": 356,
+     "name": "convoy_arrows_head",
+     "type": "void*",
+     "comment": "First node of the list of convoy arrows the supply and naval modes hang - nodes {CUnitArrow* arrow, prev, next, byte}. Appended by CInGameIdler_MakeConvoyArrows, emptied by CInGameIdler_ClearConvoyArrows. (reversing/findings/FINDINGS-convoyarrows.md)"
+    },
+    {
+     "offset": 360,
+     "name": "convoy_arrows_tail",
+     "type": "void*",
+     "comment": "Last node of the convoy arrows' list. (reversing/findings/FINDINGS-convoyarrows.md)"
+    },
+    {
+     "offset": 364,
+     "name": "convoy_arrows_count",
+     "type": "int",
+     "comment": "How many convoy arrows are hung. CInGameIdler::Update rebuilds them where it is under CountConvoyArrowsWanted. (reversing/findings/FINDINGS-convoyarrows.md)"
     },
     {
      "offset": 392,
@@ -152791,6 +152809,85 @@
     "params": [
      {
       "name": "this",
+      "type": "CInGameIdler*"
+     }
+    ]
+   },
+   "labels": []
+  },
+  {
+   "rva": 2581072,
+   "namespace": "",
+   "name": "CountConvoyArrowsWanted",
+   "confidence": "CERTAIN",
+   "evidence": "**How many convoy arrows the player should have hung.** The game state (`[0x1A89790]`, made where null) and its played country (+0xC34): that country's convoys_count (+0xA8), plus, for each receiver in its lendlease_distributions (+0x6B8..+0x6BC, 16 bytes an entry), the receiver's convoys that are lend-lease (+0xA1) with lend_lease_partner's id (+0xA8) the player's. CInGameIdler::Update rebuilds the arrows where the idler holds fewer (+0x16C). One arrow per convoy is the expectation; a convoy crossing the map's edge makes two and one with an empty path none. The name is ours. See reversing/findings/FINDINGS-convoyarrows.md, section 2.\n(reversing/findings/FINDINGS-convoyarrows.md)",
+   "signature": {
+    "convention": "__cdecl",
+    "return": "int",
+    "hiddenReturn": false,
+    "params": []
+   },
+   "labels": []
+  },
+  {
+   "rva": 2581408,
+   "namespace": "",
+   "name": "CInGameIdler_RebuildConvoyArrows",
+   "confidence": "CERTAIN",
+   "evidence": "**Makes the supply and naval map modes' convoy arrows again.** CInGameIdler_ClearConvoyArrows, then with a height h from 0.0: for each convoy on the player's (slot 23, GetPlayer) convoys list (+0xA0), in list order, CInGameIdler_MakeConvoyArrows(idler, convoy, h) and h -= 0.1; then for each receiver in the player's lendlease_distributions (+0x6B8), in order, each of its convoys that is lend-lease with the player as partner, the same. So a lend-lease convoy the player receives (on his own list) and one he gives are both drawn. One caller, CInGameIdler::Update (0x655B8C), in map mode 4 or 19 only, where fewer arrows are held than CountConvoyArrowsWanted or the player's convoys_changed (+0x9C) is set - cleared just before. The name is ours. See reversing/findings/FINDINGS-convoyarrows.md, section 3.\n(reversing/findings/FINDINGS-convoyarrows.md)",
+   "signature": {
+    "convention": "__stdcall",
+    "return": "void",
+    "hiddenReturn": false,
+    "params": [
+     {
+      "name": "idler",
+      "type": "CInGameIdler*"
+     }
+    ]
+   },
+   "labels": []
+  },
+  {
+   "rva": 2581744,
+   "namespace": "",
+   "name": "CInGameIdler_MakeConvoyArrows",
+   "confidence": "CERTAIN",
+   "evidence": "**One convoy's arrows on the map.** Type by name: `unitInvasionArrow` for a lend-lease convoy, `attackArrow` for a supply one (not lend-lease, not trade, goods mask +0x5C with supplies or fuel), else `moveArrow` - trade and resource convoys alike; interface/arrows.gfx's `convoyArrow1`/`convoyArrow2` are never looked up. Points: from the start province (+0xC0) along the path (+0xB0), each leg's start A and end B the provinces' template centres (+0x2C/+0x30), both moved by (3, 3) for a supply convoy; a land province beside a sea one is replaced by its naval_base building position (template +0x258, indexed by g_CBuildingDataBase +0x20 -> +0x54), without the offset; each leg appends A; a leg with |A.x - B.x| over half the map width (+0x2A74) is split - B moved a map's width, the piece ended a quarter-leg (truncated) beyond it, and a new piece begun at the same place unwrapped; the last leg appends B and B + (B - A) x 0.25. Each piece (a list and the id of the province before its end) becomes a CUnitArrow (new 0x160; graphics, owner layer +0x5FC, owner, points, overLand 1) on the idler's list (+0x164/+0x168/+0x16C), positioned at (-centre_x, -(height + 0.52), -centre_y) of that province and hung under its anchor (ProvinceGraphics_PlacePicture, raise 1), entered in the owner's +0x60B0 map, CurrentProgress (+0x15C) = 1.0, and shown. Point heights 0 over a sea pixel, 0.02 otherwise. The name is ours. See reversing/findings/FINDINGS-convoyarrows.md, section 4.\n(reversing/findings/FINDINGS-convoyarrows.md)",
+   "signature": {
+    "convention": "__stdcall",
+    "return": "void",
+    "hiddenReturn": false,
+    "params": [
+     {
+      "name": "idler",
+      "type": "CInGameIdler*"
+     },
+     {
+      "name": "convoy",
+      "type": "CConvoy*"
+     },
+     {
+      "name": "height",
+      "type": "float"
+     }
+    ]
+   },
+   "labels": []
+  },
+  {
+   "rva": 2584880,
+   "namespace": "",
+   "name": "CInGameIdler_ClearConvoyArrows",
+   "confidence": "CERTAIN",
+   "evidence": "**Takes every convoy arrow off the map.** For each on the idler's list (+0x164): slot 14 (hide), its entry found in the graphics owner's +0x60B0 map, its province graphics' +0xC -> +0x398 count lowered and the entry erased, then released through 0xA6FBC0 with the owner's layer +0x5FC. The list's nodes freed and +0x164/+0x168/+0x16C zeroed. Callers: CInGameIdler::Update every frame in a map mode other than 4 (supply) and 19 (naval), CInGameIdler_RebuildConvoyArrows, CInGameIdler::~CInGameIdler and CInGameIdler::RequestQuit. The name is ours. See reversing/findings/FINDINGS-convoyarrows.md, section 5.\n(reversing/findings/FINDINGS-convoyarrows.md)",
+   "signature": {
+    "convention": "__stdcall",
+    "return": "void",
+    "hiddenReturn": false,
+    "params": [
+     {
+      "name": "idler",
       "type": "CInGameIdler*"
      }
     ]

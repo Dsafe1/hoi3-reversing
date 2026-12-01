@@ -1435,7 +1435,7 @@ of it.
 
 ## What has already been read
 
-258 findings files, which is where the evidence for anything in `project.json` or a `GameClasses`
+259 findings files, which is where the evidence for anything in `project.json` or a `GameClasses`
 header lives. This replaces the `Done` archive: the archive restated each file's headline and named
 only 40 of the 67 there were then, so it was both longer and less useful than a complete list.
 
@@ -1741,6 +1741,7 @@ the six it was missing were wave 15's.
 | `findings/FINDINGS-cursors.md` | **the mouse cursor (2026-11-30, one reader)**: thirteen files numbered by their place in `LoadEverything`'s list, loaded by Windows' own `LoadCursorFromFileA` from the install's `gfx/cursors/` alone; the windowed mouse whose slot 4 is the image's one `SetCursor`; the map's choice each frame, branch by branch - drag, deployment, interface, AI command, own unit, fleet, army at sea, diplomacy; every other setter, which sets only normal or busy; `cant_move` and `exploration` never shown |
 | `findings/FINDINGS-windowdrag.md` | **dragging a moveable window (2026-12-01, the main session)**: the handler the window hangs on its own background button, `CFixedWindow::Drag` - the window moved by the mouse's step and then held on the screen, the left and the top before the right and the bottom, to the pixel, **by the size `CFixedWindow::GetSize` answers, the background's where there is one** and not the file's `size`; `moveable` as the window keeps it, `SetMoveable` and `BeginDrag` (slots 10 and 40); not read: which button event calls it, and what a background answers for its size |
 | `findings/FINDINGS-modifierslots.md` | **why `local_unit_speed` does nothing (2026-12-02, the main session)**: a modifier block's value is filed at its definition's **position** in the vector (`CModifier::LoadKey`) and read at the definition's **id**, and the last six of the engine's 108 are made out of order with `naval_intel_boost` twice - so a file's `local_unit_speed` lands in entry 107, which nothing reads, the march reads what `strategic_resource_efficiency` fills, the radar's land and sea boosts read `naval_intel_boost` and `local_underground`, and the strategic resource's efficiency reads an entry no key reaches; **a building's modifier is added by id** and does what its key says; what each install's files therefore do; not provoked in a running game |
+| `findings/FINDINGS-convoyarrows.md` | **the convoy arrows of the supply and naval map modes (2026-11-30, the main session)**: in modes 4 and 19 only, one `CUnitArrow` per convoy of the player's and per lend-lease convoy he gives - `attackArrow` supply, `unitInvasionArrow` lend-lease, `moveArrow` trade and resources; `convoyArrow1`/`2` of arrows.gfx are never looked up - province centre to centre along the path, a land end at its naval base, a supply convoy moved (3, 3), a quarter-leg past the end, split at the map's edge; rebuilt when `CCountry +0x9C` `convoys_changed` (its readers and writers now known) is set or fewer are hung. Records why the first negative - no name, so nothing drawn - was wrong |
 
 ## A method worth reusing
 

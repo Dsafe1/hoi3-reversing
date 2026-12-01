@@ -664,6 +664,22 @@ unpatched copy (`cmp -l` over the two files, file offset + `0x400C00` = VA in `.
 which copy a reading of such a site came from. The Ghidra project was imported from one of the two;
 which one was not checked.
 
+## 20. A passing positive control proves the search, not the question
+
+On 2026-11-30 the convoy routes OpenHOI3 lacked were looked for by their `arrows.gfx` names,
+`convoyArrow1` and `convoyArrow2`. Neither occurs in the image - plain, case-folded, UTF-16 or as
+`mov` immediates - and the same search found all eight other arrow names, so the control passed.
+The conclusion "the original draws no convoy arrows" was still wrong: it draws them in the supply
+and naval modes with the *unit* arrow types (`FINDINGS-convoyarrows.md`). The site that does it,
+pushing `moveArrow`, had been passed over as the selected unit's arrow on its first two
+instructions; the `CConvoy` bytes it tests next are what give it away.
+
+*The rule:* a name's absence proves that name unused, not the thing it names absent. Before
+reporting that something is not done, look for it by what it must touch - here the convoy's
+fields and the arrow constructor's callers - and read every caller of the constructor to its
+tests, not to its first literal. And where the maintainer has seen it in play, that settles the
+question the other way: ask before concluding.
+
 ## The habit all of these point at
 
 Every entry above except 5, 6 and 7 is a case of a search that could not see something and was
