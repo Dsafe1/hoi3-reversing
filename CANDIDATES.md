@@ -1435,7 +1435,7 @@ of it.
 
 ## What has already been read
 
-256 findings files, which is where the evidence for anything in `project.json` or a `GameClasses`
+257 findings files, which is where the evidence for anything in `project.json` or a `GameClasses`
 header lives. This replaces the `Done` archive: the archive restated each file's headline and named
 only 40 of the 67 there were then, so it was both longer and less useful than a complete list.
 
@@ -1739,6 +1739,7 @@ the six it was missing were wave 15's.
 | `findings/FINDINGS-guifolders.md` | **subfolders of `interface/`, `script/` and `localisation/`, and what a `.gui` or `.gfx` file may hold that the original does not know (2026-11-22)**: `ListFilesWithExtension` reads one folder and drops directories and nothing lists `script`, so an `openhoi` subfolder of any of the three is never opened; **`ReportUnknownKey` ends with `CParseContext::SkipBlock`**, correcting `FINDINGS-unknownkeys.md` for the 34 loaders that reach it; an unknown kind directly inside `guiTypes` is stepped over whole, an unknown block inside a gui element is read as the element's own keys (`CGuiType::LoadKey` logs and consumes nothing); a top-level window nothing asks for is an unused type, an extra child of a window the game makes is built, shown and drawn; an unknown kind inside `spriteTypes` / `objectTypes` / `lightTypes` is a null write in `ObjectType_CreateByToken`; and a `guiTypes` block is inserted as a sorted batch, middle first, so "the later duplicate wins" holds between blocks and not inside one |
 | `findings/FINDINGS-screenshots.md` | **the two pictures a game saves (2026-11-25)**: F11 the front buffer as `Screenshots/HoI3_<n>.bmp`, F12 the whole map by controller as `Screenshots/HoI3_MAP_<tag>[mp]_<date>_<n>.bmp` - white water, black for nobody, with Shift the players' land alone and a player's subject at 0.75 - both keys taken before the interface, ten frames between two of a kind |
 | `findings/FINDINGS-cursors.md` | **the mouse cursor (2026-11-30, one reader)**: thirteen files numbered by their place in `LoadEverything`'s list, loaded by Windows' own `LoadCursorFromFileA` from the install's `gfx/cursors/` alone; the windowed mouse whose slot 4 is the image's one `SetCursor`; the map's choice each frame, branch by branch - drag, deployment, interface, AI command, own unit, fleet, army at sea, diplomacy; every other setter, which sets only normal or busy; `cant_move` and `exploration` never shown |
+| `findings/FINDINGS-windowdrag.md` | **dragging a moveable window (2026-12-01, the main session)**: the handler the window hangs on its own background button, `CFixedWindow::Drag` - the window moved by the mouse's step and then held on the screen, the left and the top before the right and the bottom, to the pixel, **by the size `CFixedWindow::GetSize` answers, the background's where there is one** and not the file's `size`; `moveable` as the window keeps it, `SetMoveable` and `BeginDrag` (slots 10 and 40); not read: which button event calls it, and what a background answers for its size |
 
 ## A method worth reusing
 

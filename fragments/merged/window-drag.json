@@ -1,0 +1,99 @@
+{
+ "agent": "main session, 2026-12-01",
+ "question": "How the original drags a moveable window, and by what size it holds one on the screen - asked because OpenHOI3's brigade_view, declared 1024 by 768 around a smaller picture, could not be dragged to the right of the screen",
+ "source": "reversing/findings/FINDINGS-windowdrag.md",
+ "addresses": [
+  {
+   "rva": "0x6C1B90",
+   "kind": "function",
+   "name": "CFixedWindow::Drag",
+   "signature": "void __thiscall CFixedWindow::Drag(CFixedWindow* this)",
+   "no_signature": null,
+   "comment": "**Moves a moveable window by what the mouse moved since the last call, and holds it on the screen by CFixedWindow::GetSize.** 0x6C1B90 to the one bare `ret` at 0x6C1D9D, the window in ECX, no stack argument. Nothing where `moveable (+0x258)` is 0 or `drag_pointer (+0x250)` is null. Where `drag_last_x` and `drag_last_y` (+0x248, +0x24C) are both 0 they are first set to the pointer's point (its slot 19). Then: x (+0x240) and y (+0x242), the two shorts of `position`, each gain the point's step from drag_last; with m = `drag_margin (+0x25A)`, x + m <= 0 makes x = -m and the same for y; then - `moveable` asked a second time - with the size slot 24 answers (CFixedWindow::GetSize, 0x6C3500), x - m + width >= the screen's width makes x = m - width + the screen's width, and the same for y with the heights (the graphics' +0x6B9BC and +0x6B9C0, the pair SetPosition uses). drag_last is set to the pointer's point as it now is, and slot 6 (CFixedWindow::SetPosition) is called with the packed position. **So the window follows the mouse's step and not the mouse** - held back at an edge, the point held slips along the window - **the left and the top are held before the right and the bottom**, so a window wider than the screen ends with its right edge on the screen's, and **the size is the background's where the window has one**, not the file's `size`. `drag_margin` is zeroed by the constructor and written nowhere else in the window's own code, so the hold is to the pixel. **Not a vftable slot**: its one reference in the image is the constructor's `mov ecx, 0xAC1B90` (VA 0xABF9B6), which makes it the first handler of the CButtonObserver at +0xA8 - and the background button is told of that observer at VA 0xAC0BDD-0xAC0BED, so a window with no background is never dragged by it. Which button event that handler is was not read. See reversing/findings/FINDINGS-windowdrag.md.",
+   "confidence": "confirmed",
+   "evidence": "Decoded VA 0xAC1B90..0xAC1D9D instruction by instruction with scripts/disasm.py: `cmp word ptr [esi+0x258],0; je`, `mov ecx,[esi+0x250]; test ecx,ecx; je`, the three calls of [pointer vftable+0x4C], `sub ax,[esi+0x24C]`, `add word ptr [esi+0x242],ax`, `add word ptr [esi+0x240],di`, `movzx eax, word ptr [esi+0x25A]`, the two `jg` over `neg`, `mov edx,[esi]; mov edx,[edx+0x60]; call edx` three times (slot 24), `mov edx,[eax+0x18]; push ecx; call edx` (slot 6). scripts/findRefs.py --address 0xAC1B90 gives one reference in code, at 0xABF9B6, and --callers gives none. The scratch slot reader put 0xAC3500 at slot 24 and 0xAC1DA0 at slot 6 of the primary table 0x1601F88. Wrong if ESI were not the complete object - the vftable slots it calls through [esi] are the primary table's, which settles it."
+  },
+  {
+   "rva": "0x6C17A0",
+   "kind": "function",
+   "name": "CFixedWindow::SetMoveable",
+   "signature": "void __thiscall CFixedWindow::SetMoveable(CFixedWindow* this, bool moveable)",
+   "no_signature": null,
+   "comment": "Writes the window's `moveable` word (+0x258) from its byte argument, widened: `movzx eax, byte ptr [ebp+8]; mov word ptr [ecx+0x258], ax; ret 4`. 0x6C17A0 to 0x6C17AF. The word CFixedWindow::Drag (0x6C1B90) asks twice. **Slot 10 of the window's primary table** (CEU3DialogGui slot 10, by the merge's own table scan). Its callers were not looked for. See reversing/findings/FINDINGS-windowdrag.md.",
+   "confidence": "confirmed",
+   "evidence": "Decoded VA 0xAC17A0..0xAC17AF, six instructions, `ret 4`. Wrong only if +0x258 were not the field the constructor fills from the window type's moveable - it is the same displacement off the same object, the constructor's store being at VA 0xABFA8C."
+  },
+  {
+   "rva": "0x6C17C0",
+   "kind": "function",
+   "name": "CFixedWindow::BeginDrag",
+   "signature": "void __thiscall CFixedWindow::BeginDrag(CFixedWindow* this, void* pointer)",
+   "no_signature": null,
+   "comment": "Keeps its argument as the window's `drag_pointer` (+0x250) and that object's point - its slot 19, two dwords - as `drag_last_x` and `drag_last_y` (+0x248, +0x24C). 0x6C17C0 to the `ret 4` at 0x6C17F2. So a drag begun through it starts with a step of nothing. **The name says what it is taken to be for**: likely what a press on the background does - it is **slot 40 of the window's primary table** (CEU3DialogGui slot 40), so it is called through the table and no direct call shows - but which event calls it was not read: inferred. See reversing/findings/FINDINGS-windowdrag.md.",
+   "confidence": "inferred",
+   "evidence": "Decoded VA 0xAC17C0..0xAC17F2: `mov ecx,[ebp+8]; mov [esi+0x250],ecx; mov eax,[ecx]; mov eax,[eax+0x4C]; lea edx,[ebp-8]; push edx; call eax; mov ecx,[eax]; mov [esi+0x248],ecx; mov edx,[eax+4]; mov [esi+0x24C],edx; ret 4`. The stores are certain; what calls it is not known, which is why it is inferred. Wrong as a name if it were called for something other than the start of a drag - a look at its callers through the vftables would show."
+  }
+ ],
+ "struct_fields": [
+  {
+   "struct": "CFixedWindow",
+   "offset": "0x238",
+   "name": "background",
+   "type": "void*",
+   "comment": "The window's background element, made by the constructor from the window type's `background` name (VA 0xAC01B7-0xAC01C8, through 0xAC71A0) and null where it names none (0xAC020C). As it is made its drawable (+0x88) is handed the window's own size, slot 64 with +0x490 and +0x494 packed (0xAC01BC-0xAC01EA), and it is told of the window's observers at +0xA8 and +0xF8 (0xAC0BDD-0xAC0C05). CFixedWindow::GetSize answers this element's size, its slot 61, where it is set - which is what CFixedWindow::Drag holds the window on the screen by. A GuiObject_guiButtonType by the factory that makes it; left `void*` because that was not checked on a live window. See reversing/findings/FINDINGS-windowdrag.md.",
+   "source": "reversing/findings/FINDINGS-windowdrag.md",
+   "evidence": "The constructor's stores at VA 0xAC01C8 (`mov [ebx+0x238], eax` after `call 0xAC71A0`) and 0xAC020C (`mov [ebx+0x238], esi`, esi 0); CFixedWindow::GetSize's `cmp dword ptr [ecx+0x238], 0` and the call through its +0xF4 at VA 0xAC3503-0xAC351F. Wrong if EBX in the constructor were not the complete object - it is the address the two vftables are written to at 0xABF93C and 0xABF942."
+  },
+  {
+   "struct": "CFixedWindow",
+   "offset": "0x248",
+   "name": "drag_last_x",
+   "type": "int",
+   "comment": "The x of the pointer's point at the last call of CFixedWindow::Drag (0x6C1B90), which moves the window by the step from it and then sets it to where the pointer is. Zeroed by the constructor (VA 0xABFA7A); set with +0x24C by CFixedWindow::BeginDrag. Both nought is read as 'no last point yet'. See reversing/findings/FINDINGS-windowdrag.md.",
+   "source": "reversing/findings/FINDINGS-windowdrag.md",
+   "evidence": "CFixedWindow::Drag's `cmp dword ptr [esi+0x248], 0` (VA 0xAC1BBA), `mov ebx, [esi+0x248]` and `sub edi, ebx` (0xAC1C08, 0xAC1C1F), and the store at 0xAC1D78; BeginDrag's store at 0xAC17DF. Wrong if the pointer's slot 19 answered something other than a point - two dwords are read from what it returns, x first."
+  },
+  {
+   "struct": "CFixedWindow",
+   "offset": "0x24C",
+   "name": "drag_last_y",
+   "type": "int",
+   "comment": "The y beside drag_last_x (+0x248). Its low word is what the drag subtracts (`sub ax, word ptr [esi+0x24C]`, VA 0xAC1C18).",
+   "source": "reversing/findings/FINDINGS-windowdrag.md",
+   "evidence": "CFixedWindow::Drag's `cmp dword ptr [esi+0x24C], 0` (VA 0xAC1BC3), `sub ax, word ptr [esi+0x24C]` (0xAC1C18) and the store at 0xAC1D89; BeginDrag's store at 0xAC17E8."
+  },
+  {
+   "struct": "CFixedWindow",
+   "offset": "0x250",
+   "name": "drag_pointer",
+   "type": "void*",
+   "comment": "The object CFixedWindow::Drag asks for the mouse's point, through its slot 19; with it null the drag does nothing. Null from the constructor (VA 0xABFA86), set by CFixedWindow::BeginDrag (0x6C17C0). Its class was not read. See reversing/findings/FINDINGS-windowdrag.md.",
+   "source": "reversing/findings/FINDINGS-windowdrag.md",
+   "evidence": "BeginDrag's `mov [esi+0x250], ecx` with ecx its argument (VA 0xAC17CC), and Drag's four loads of it, each followed by a call through its vftable +0x4C. Wrong as a name if the object were not what the mouse is read through - what it is was not read, only that its point's step is what moves the window."
+  },
+  {
+   "struct": "CFixedWindow",
+   "offset": "0x258",
+   "name": "moveable",
+   "type": "short",
+   "comment": "The window type's `moveable` (CWindowType +0x128), its low word as the factory hands it over (VA 0xAC508A) and the constructor stores it (0xABFA8C). CFixedWindow::Drag does nothing with it 0; CFixedWindow::SetMoveable (0x6C17A0) writes it from a byte. See reversing/findings/FINDINGS-windowdrag.md.",
+   "source": "reversing/findings/FINDINGS-windowdrag.md",
+   "evidence": "The factory's `movzx edx, word ptr [esi+0x128]; push edx` (VA 0xAC508A, 0xAC5098), the constructor's `mov ax, word ptr [ebp+0x30]; mov word ptr [ebx+0x258], ax` (0xABFA76, 0xABFA8C), and Drag's two `cmp word ptr [esi+0x258], 0`. Wrong if the eleventh pushed value were not [ebp+0x30] - it is 8 + 4 * 10."
+  },
+  {
+   "struct": "CFixedWindow",
+   "offset": "0x25A",
+   "name": "drag_margin",
+   "type": "short",
+   "comment": "How far a dragged window may leave the screen on each side, in pixels: CFixedWindow::Drag holds x and y at no less than its negative and the far edges at the screen's size plus it. **Always 0 as far as was read** - the constructor zeroes it (VA 0xABFA95) and nothing else in the window's own code, 0xABF8E0 to 0xAC68E0, writes it; a writer elsewhere in the image was not searched for. The name is ours. See reversing/findings/FINDINGS-windowdrag.md.",
+   "source": "reversing/findings/FINDINGS-windowdrag.md",
+   "evidence": "The constructor's `xor ecx, ecx; mov word ptr [ebx+0x25A], cx` (VA 0xABFA93-0xABFA95) and Drag's five reads of it; a grep of the listing of VA 0xABF8E0..0xAC68E0 for the displacement 0x25A gives those six lines and no other. Wrong if a writer stood outside that range, which was not searched."
+  }
+ ],
+ "vftable_slots": {
+  "CEU3DialogGui": {
+   "10": "CFixedWindow::SetMoveable",
+   "40": "CFixedWindow::BeginDrag"
+  }
+ }
+}

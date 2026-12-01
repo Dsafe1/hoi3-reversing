@@ -1251,7 +1251,7 @@ Windows, pages, sprites and the map's own drawing.
 | `CEU3Dialog` | `CUpdateable` |  | 3 |  | 8 |  |  | part |  |
 | `CEventWindow` | `CUpdateable` | 0xA0 | 12 |  | 4 |  |  | read |  |
 | `CExpeditionaryForceDialog` | `CEU3Dialog` |  | 5 |  | 11 |  |  | read |  |
-| `CFixedWindow` | `TWindow` |  | 34 |  | 24 |  |  | read |  |
+| `CFixedWindow` | `TWindow` |  | 40 |  | 27 |  |  | read |  |
 | `CFont` | `CPersistent` |  |  |  |  |  |  | RTTI |  |
 | `CGui` | `TGui` `CPersistent` `CFactory` |  | 12 |  | 5 |  |  | read |  |
 | `CGuiObject` | `TCollisionObserver` |  | 10 |  | 2 |  |  | read |  |
