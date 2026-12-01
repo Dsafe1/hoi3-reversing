@@ -542,6 +542,38 @@ window x 939. The original's screenshot shows the German helmet's arc stretched 
 says. That the padding is transparent rests on "pads to a power of two" (`FINDINGS-buttonstatefx.md`) and D3DX's usual
 no-filter fill (`inferred`).
 
+### 6.4 A picture handed to an icon keeps its place; a sprite given by name goes last (read 2026-12-01)
+
+*Asked for OpenHOI3: with BlackICE the province view's `owner_flag` had vanished. BlackICE lays it over the left edge of
+the province picture (`terrain` at (-5, -112), `owner_flag` at (0, -92), turned a quarter), declared after it. OpenHOI3
+had begun raising every icon given a sprite, after `CIcon::SetSpriteType` (`FINDINGS-builders.md`), and so drew the
+picture over the flag. Fragment `icon-picture-keeps-place.json`.*
+
+An icon has two ways to a new picture, and they differ in exactly this. **Slot 57, `CIcon::SetSpriteType`** (`0x6A29B0`),
+makes the new object by name through `0xA6FE30`, which attaches it **last** - over its siblings. **Slot 56,
+`CIcon::SetDisplayObject`** (`0x6A2870`), takes an object made elsewhere, destroys the old one and attaches the new one
+**where the old one stood**: before destroying it, it notes the old object's parent (+0xE4) and predecessor (+0xD4) and
+whether it was the parent's first child (parent +0xDC); afterwards the new one goes in through its slot 30 (AttachFirst)
+under the parent where the old one was first, else its slot 31 (InsertAfter) after the predecessor. Then the same
+copying as `GuiButton_SetDisplayObject` (`0x740980`): registered in the graphics' list, the icon's state, frame, scale
+(+0xB8) and position. `confirmed`.
+
+**The province view and the combat window use slot 56 for their terrain picture.** `CProvinceView::Refresh` builds a
+`PictureSprite_Construct` object on both of its paths - the province's own `provimg_<id>.dds` in the shape of
+`GFX_terrainimg_plains` (`0x6DFC40`), or `GFX_terrainimg_<terrain>` (`0x6DFE45`) - finds `terrain` and calls its
+`[vtbl+0xE0]` with it (`0x6DFCD4`, `0x6DFE9A`). `CCombatView::CCombatView` does the same for `combat_terrain`
+(`0x72EB46`, `0x72ECD6`). So the picture stays at its declared place in the draw order, under anything declared after
+it.
+
+**And the flags are raised as they are set.** `Refresh` gives `owner_flag` its country through button slot 53
+(`0xB413B0`: the id to the drawn object's slot 83, `CShieldObject::SetCountry`, and kept at +0x148 - nothing moved) and
+then calls button slot 27, **`GuiButton_BringToFront`** (`0x741320`): the drawn object (+0x94) detached (slot 32) and
+attached last again (slot 29) under the button's node (+0x114) (`0x6DF92E`, `0x6DF937`); `occupier_flag`, where shown,
+the same (`0x6DF9E1`, `0x6DF9EA`). So in the original both flags stand over every child of the window declared before
+or after them, and the picture set after them does not climb back over them. BlackICE's flag over the province picture
+is the two together; with the flag declared after the picture, either alone would keep it on top. `confirmed`. The
+division designer's counter, which *is* raised, is given its sprite by name, through slot 57.
+
 ## What is not established
 
 1. **Six of the twelve widget classes still have no name, and the static routes are exhausted.**

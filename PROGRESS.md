@@ -541,7 +541,7 @@ Objects the game makes and never persists: managers, caches, the AI.
 | `CHoiAvatar` | `CSmallAvatarBase` | 0x154 | 8 |  | 5 |  | 8,642 | read |  |
 | `CHumanItem` | `CStandardlistboxItem` | 0xD0 | 4 |  | 2 |  |  | part |  |
 | `CICCostComparator` | `CBrigadeSortInterface` |  |  |  |  |  |  | RTTI |  |
-| `CIcon` | `CButton` |  |  |  | 5 |  |  | RTTI |  |
+| `CIcon` | `CButton` |  |  |  | 6 |  |  | RTTI |  |
 | `CIdler` |  |  |  |  |  |  |  | RTTI |  |
 | `CInGameIdler` | `CEU3Idler` `CLostDeviceInterface` `CReloadDispatcher` |  | 157 |  | 133 | CInGameIdler.hpp | 3 | read |  |
 | `CIngameSettingsScreen` | `CSettingsScreen` | 0x3E0 | 1 |  | 2 |  | 1 | part |  |
