@@ -22,20 +22,38 @@ is standing.
 
 ### The threshold
 
-`CUnit::ShatterThreshold` (`0x1C3140`), in per mille of full strength:
+`CUnit::ShatterThreshold` (`0x1C3140`), in per mille of the strength ceiling - the most
+the unit's brigades have had (`highest`), which is what the fraction above divides by, and
+not what their types may have:
 
-    t  = min(1000 - 500 * national / 1000, 500)     // national = CCountry +0xD4
+    t  = min(1000 - 500 * ratio / 1000, 500)        // ratio = the owner's officer ratio, CCountry +0xD4
     t -= leader->skill * 10                          // CLeader +0x70
-    t -= unitStat * 3 / 1000                         // CUnit virtual slot 22
+    t -= experience * 3 / 1000                       // CUnit virtual slot 22, the brigades' average experience
 
-So with no national modifier the base is **50%**, and every point of leader skill lowers
-it by one percentage point.
+**Corrected 2026-12-02.** This section called `CCountry +0xD4` a "national modifier, which has
+not been identified" and slot 22 a "unit stat". `+0xD4` is the **officer ratio**
+(`FINDINGS-officers.md`: `CCountry::UpdateOfficerRatio`, officers over officers required, held
+at `MAX_OFFICERS`), taken from the unit's expeditionary owner where it has one
+(`cmp [edi+0x290],0` at `0x5C3150`, then the country at `+0x28C`); slot 22 is the average
+experience. The listing was read again that day and is as written above.
+
+So the base is **50%** at any officer ratio up to 100% - `1000 - 500 x ratio / 1000` is above
+500 there and the `min` holds it - and falls only above that: 30% at the base game's
+`MAX_OFFICERS` of 1.4. Every point of leader skill lowers it by one percentage point, and
+every point of average experience by 0.3.
+
+**`SHATTER_TOOLTIP` shows the three parts, each with a `+` the localisation writes**
+(`CUnit_BuildShatterTooltip`, `0x1C31F0`; `FINDINGS-outliner.md`, B.6): `$OFFICER$` is the
+`min(...)` itself, the base and not an addition, and `$EXP$` and `$LEADER$` are what is
+*subtracted* from it, so the three do not add up to `$THRESHOLD$` as the text suggests; and
+`$STRENGTH$` is strength over the ceiling, where the outliner's row shows strength over the
+maximum.
 
 **The 500, 3 and 10 are baked into the executable, not `defines.lua`.** They are three
 globals at `0x16887AC`, `0x1688794` and `0x1688760`, each filled by a static initialiser
 of the shape `_ftol2_sse(floorf(500.5))`, `floorf(3.5)`, `floorf(10.5)`. Nothing a mod
-does can move them - the only lever it has on shattering is the national modifier at
-`CCountry +0xD4`, **which has not been identified**, and the leader's skill.
+does can move them - the levers it has on shattering are the officer ratio, through
+`MAX_OFFICERS` and whatever gives officers, the brigades' experience and the leader's skill.
 
 `ShatterThreshold` reads `leader_ptr` (`CUnit +0x12C`) and dereferences `+0x70` with **no
 null check**, so either every unit always has a leader object or there is a guard further
@@ -47,6 +65,12 @@ up that has not been found.
 capital, or - if the unit's current province has a supply depot whose controller is not an
 enemy - that depot's province. It then walks `oob_level` up the order of battle, which is
 what puts the unit back under its theatre command.
+
+**Superseded** by the whole reading in `FINDINGS-effectrun.md`, section 3.12, and the record's
+entry: the depot is a theatre headquarters' home alone, any other unit goes to the province of
+the headquarters at the top of its chain where that stands elsewhere, the climb up `oob_level`
+finds that headquarters and re-attaches nothing, the unit comes home at a tenth of each
+brigade's strength, and with no home - or standing there already - it is removed.
 
 ## Removal is a retreat with nowhere to go
 
@@ -154,8 +178,8 @@ orders, the interface's selection - takes its regiments off it through
 
 ## What is still open
 
-- **`CCountry +0xD4`**, the national value that scales the shatter threshold's base.
-  Everything else in that formula is named.
+- ~~**`CCountry +0xD4`**, the national value that scales the shatter threshold's base.
+  Everything else in that formula is named.~~ - the officer ratio; corrected above, 2026-12-02.
 - The virtual at slot 13 that filters retreat candidates, and the test at `0x0EFA00` that
   lets a neighbour score the full 1000 without being the owner's.
 - What `CGameState::RemoveUnit`'s two flag arguments select.
