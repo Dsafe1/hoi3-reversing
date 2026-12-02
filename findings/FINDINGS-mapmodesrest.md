@@ -209,8 +209,9 @@ as a level 1.
 **When**: the setter; **every day** (`CInGameIdler::DailyUpdate`, while the mode is 19); `MapMode_SwitchIcons` given 19.
 So the icons follow the week's battles a day at a time while the colours do not.
 
-**Else on the map**: mask `0xFF9A`, the air mode's - no trees, the small building pictures not hit-testable (bit 0x20,
-`FINDINGS-airmap.md` 5); no rings, no lines.
+**Else on the map**: mask `0xFF9A`, the air mode's - no trees, the small building pictures and the capital markers
+neither drawn nor hit-testable (bit 0x20, `FINDINGS-airmap.md` 5, the drawing settled there 2026-12-02), so a port
+shows as its large picture alone and is clicked through it; no rings, no lines.
 
 ### 3.3 The tooltip
 

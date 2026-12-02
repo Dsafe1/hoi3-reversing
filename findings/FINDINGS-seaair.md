@@ -654,8 +654,9 @@ fleet* - the click between selects the next fleet nowhere and leaves the screen 
 nothing there. Why the caller's fall to the province shows no change was not read. OpenHOI3 departs from it by his word the
 same day and picks the next fleet every click (its `docs/compatibility.md`).
 
-Not read: whether a land counter is drawn - and so hit - in the air map mode, which decides whether the large air base
-picture there is ever under one; and how `+0x1A8` is set.
+~~Not read: whether a land counter is drawn - and so hit - in the air map mode~~ - it is, the air mode's mask `0xFF9A`
+having `0x800` (`FINDINGS-airmap.md`, section 5, 2026-12-02), so the large air base picture there can be under one and
+loses the click to it. Not read: how `+0x1A8` is set.
 
 **`CPort::OnSelected`** (slot 4, `0x493E80`, `(this, selection)`, `ret 4`): the port takes
 itself out of the selection again, and then

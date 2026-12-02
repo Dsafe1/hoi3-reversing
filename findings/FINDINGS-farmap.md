@@ -144,7 +144,10 @@ The far view is the same in every mode but for what style 0 does. Each mode's se
 The front end sets style 2. **Terrain and Weather (style 0)**: land and beaches Graphical at every height - only the
 sheet changes far - and no country names. **Every other mode**: the land goes from General to General_Low at 500 and the
 names appear. The water switches Far/Near in every mode, styles 16, 18 and 19 with the coloured variants. Borders,
-counters, buildings and terra incognita take no map mode into account; trees do, through the layer mask alone.
+counters and terra incognita take no map mode into account; trees do, through the layer mask alone, **and so do the
+building pictures** - mask bit 0x20, clear only in `0xFF9A`, the air and naval modes' and the front end's
+(*corrected 2026-12-02*: this sentence had the buildings among those no mode touches, against the Buildings paragraph
+of A.2 above; `FINDINGS-airmap.md`, section 5, has the instructions).
 
 This corrects `FINDINGS-mapmode.md`'s style table, which had Theatre at 0, Weather at 0xB-0xF, Diplomatic and mode 3 at
 2, Infrastructure at 8 and Intel and VP at 9. Its water conclusion stands: only 16, 18 and 19 pass the colour test.

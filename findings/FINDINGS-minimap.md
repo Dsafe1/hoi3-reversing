@@ -169,8 +169,8 @@ Every setter has the same shape:
 7. The mode's colouring runs, then Map_RefreshColourTextures(0); the graphics owner's +0x60DC = 1.
 
 **The province tooltip needs nothing redone**, because it asks the mode each time it is built
-(FINDINGS-mapmode.md). Which counters and pictures the layer mask hides was not read. (For 0xFFBA and 0xFF9A: no trees, no shadow pre-pass, and under 0xFF9A no hit on the small building pictures -
-`FINDINGS-mapmodesrest.md`; the bit names, `FINDINGS-mapmodesfigures.md`, section 6.) `confirmed`
+(FINDINGS-mapmode.md). Which counters and pictures the layer mask hides was not read. (For 0xFFBA and 0xFF9A: no trees, no shadow pre-pass, and under 0xFF9A the small building pictures and the capital markers neither drawn nor hit -
+`FINDINGS-airmap.md`, section 5, and `FINDINGS-mapmodesrest.md`; the bit names, `FINDINGS-mapmodesfigures.md`, section 6.) `confirmed`
 for the table, read off all sixteen setters.
 
 **The pressed look.** `MapMode_ShowButton` sets every `mapmode_1`..`16` to frame 1, then

@@ -189,8 +189,33 @@ picture first, before any counter, and a hit offers the air base - each click th
 player's units there. The layer mask `0xFF9A` has `0x800` set and `0x20` clear, and of the two
 bits the hit test reads, `0x20` is the one that lets **an ordinary building's picture** be hit:
 so in this mode the small building pictures cannot be clicked, and the large air base is how an
-air unit at its base is picked. Whether the same bit hides the small pictures from view was not
-read (`inferred` from the bit's name in the hit test only).
+air unit at its base is picked.
+
+**The same bit takes the small pictures off the map** (settled 2026-12-02; this said "not read" until then, and
+`FINDINGS-farmap.md`, A.2, and the record's `MapObjects_UpdateLayerVisibility` had it since). In that routine
+(`0x45BBB0`), with the mask in EBX (`settings +0xF0 & +0xEC`) and the camera under 500.0:
+
+    0x85BC28  mov edi, [esi+0x5C]        the object group of the building pictures
+    0x85BC2B  mov eax, ebx
+    0x85BC2D  shr eax, 5
+    0x85BC30  and al, dl                 dl = 1
+    0x85BC32  mov [edi+0x179], al        the group's visible byte = mask bit 0x20
+
+and at 500 or above the byte is 0 whatever the mask. `0xFF9A` is the one mask value with `0x20` clear, written by the
+air setter, the naval setter and `CFrontEnd::Enter` (`FINDINGS-minimap.md`, the table; `FINDINGS-frontend.md`). So **in
+the air mode and the naval mode none of that group is drawn at any height**: no building's small picture, and no
+**capital marker**, which is made in the same group (`FINDINGS-citypoint.md`, section 3: the owner's `+0x1358`, which is
+this `+0x5C`). The large pictures and the icons of sections 4 and 5 are in the group at `+0x60`, visible under any mask
+that is not 0 (`0x85BCCF`..`0x85BCDA`), which is why they stay. `confirmed` for the byte and the bit; that `+0x5C` is the
+building pictures' group is the earlier readings' (`FINDINGS-mapmodesfigures.md`, section 6, the constructor's
+arguments). It fits what a mod does with it: BlackICE gives `large_air_base` a `scale` of 0.6 beside 1.5 for its small
+picture [mod: interface/mapitems.gfx], which would stand inside the small one if both were drawn - and the maintainer,
+who knows the original, reported OpenHOI3 drawing both as a fault (2026-12-02).
+
+**Counters are drawn in this mode**: the mask has `0x800`, which the same routine tests before it shows the unit layers
+(`0x85BD5D`), as the hit test tests it before it asks a counter. So a land counter can stand over a large air base, and
+by the hit test's scores (`FINDINGS-seaair.md`, section 6) it then takes the click. `confirmed` for the bit; which of
+the 18 layers are the counters' is `inferred`, as the record says.
 
 ## 6. The circles of range round the player's air bases
 
