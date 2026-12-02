@@ -302,6 +302,12 @@ out = out * (1000 + w + province->modifiers[MODIFIER_LOCAL_UNIT_SPEED]) / 1000
 so the weather and the province's own `LOCAL_UNIT_SPEED` share **one** multiplier rather than
 composing.
 
+**That entry is not what a file's `local_unit_speed` fills** (2026-12-02,
+`FINDINGS-modifierslots.md`): the read is of entry 106, the kind's id, and a modifier block files
+`local_unit_speed` in entry 107 and `strategic_resource_efficiency` in 106. So in the original a
+static or an event modifier's `local_unit_speed` slows nothing, and the mod's own speed
+modifiers for mud, snow and monsoon could not have worked as province modifiers.
+
 **Corrected 2026-10-09.** This section used to call that province "where it is heading".
 `CUnit +0x130` is `current_province_ptr`: both the weather and the local speed are those of the
 province the unit is **in**, and only the terrain term looks at the next one.

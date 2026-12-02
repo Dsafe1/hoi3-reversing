@@ -1351,6 +1351,15 @@ order classes, then three `suseptibility_*`. (`*_eff` is the definition's name. 
 one by the order's own name, `convoy_raid = 0.1`, as it sets `local_ic` and not
 `MODIFIER_LOCAL_IC` - `findings/FINDINGS-convoys.md`, corrected 2026-10-12.)
 
+**The names read off a live array are names by position, and from 102 to 107 a position is
+not the kind's id** (2026-12-02, `findings/FINDINGS-modifierslots.md`). A modifier block is
+filed by position and the code that uses a kind reads by id, so entry 106 holds what a file
+wrote as `strategic_resource_efficiency` and is read as the local unit speed, entry 107 holds
+a file's `local_unit_speed` and is read by nothing, and 102 to 104 are shifted the same way.
+`ghidra/modifierIds.json` is the list by id; `CModifierValues` is the list by position.
+**A read of one of these six through `CModifierValues` gives what the files put there, not
+what the game takes it for.**
+
 **The findings type the array as a structure**, `CModifierValues`, 143 named
 `CModifierEntry`s, so a read decompiles as a field rather than an index:
 `country->GlobalModifier.values->REINFORCEMENT_BONUS.value` where it used to be

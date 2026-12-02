@@ -69,6 +69,10 @@ never a kind. The 108 tokens, read off each `push <token>` before `CModifierDefi
 (`naval_intel_boost`, token `0x7F2`, is constructed twice, at `0x4591C4` and `0x45926E`; the first match by position
 wins in `CModifier::LoadKey`.) They are the keys `modifierIds.json`'s 107 display names pair with.
 
+**The order above is the order made, which is each key's position, and the last six do not have that position for
+their id** - so what a modifier block writes under five of them is not what the code reading that kind gets, and
+`local_unit_speed` in a file does nothing. `FINDINGS-modifierslots.md` (2026-12-02) has the table.
+
 The 32 mission keys, `MissionIndexToOrderToken` (`0x184640`) for 1..32: `support_attack strategic_redeployment
 move_order rebase reserves patrol intercept sortie convoy_escort convoy_raid air_convoy_raid transport invasion
 strategic_bomb logistical_strike runway_cratering installation_strike ground_attack interdiction air_intercept

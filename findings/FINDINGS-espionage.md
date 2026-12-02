@@ -1150,7 +1150,9 @@ same real faction.
    - **radar**, for each existing country with `listening_station` (`CTechnologyStatus +0xDC`): s = -1 where its
      decryption is below P's controller's encryption, 0 where equal, else max(1, d x 10 / 1000); m = trunc(
      **`LAND_INTEL_BOOST`** (103) / 1000) over land, **`NAVAL_INTEL_BOOST`** (104) over sea - these two modifiers have
-     no other reader; near = s + 2 + m, held to 0..8; a country already at near or above is skipped. For each of its
+     no other reader (the numbers are the kinds' ids; a modifier block files `land_intel_boost` in entry 102 and
+     `naval_intel_boost` in 103, so a file's `naval_intel_boost` is what the land read gets and its
+     `local_underground` what the sea read gets - `FINDINGS-modifierslots.md`; no file of either install writes them); near = s + 2 + m, held to 0..8; a country already at near or above is skipped. For each of its
      radar provinces (`CCountry +0x1148`) with `RADAR_LEVEL` above 0: reach = level x (`RADAR_RANGE` (0.18) x
      `Province_RadarVisibility(P)` / 1000) / 1000, and P is seen where 16(dx^2 + dy^2) < R^2, with R =
      trunc(trunc(250000 x reach / 1000) / 1000) and dx the short way round the map. The second test, against 350000,

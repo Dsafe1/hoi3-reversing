@@ -343,7 +343,11 @@ Read through now; it starts at 1000 and multiplies, each `x * term / 1000` cut:
    `1000 + CWeather::MovementEffect(its weather, owner) + its local_unit_speed`
    (`0x5C8FDF`: `mov eax,[ebx+0x130]`, the current province, then its modifier block and its
    weather at `+0x68`). `FINDINGS-weather.md` section 3 calls this province "where it is
-   heading"; it is where it stands.
+   heading"; it is where it stands. **"Its `local_unit_speed`" is the province's modifier entry
+   106** (`+0x350`), the entry of that kind's id - and a modifier block's `local_unit_speed` is
+   not filed there but in entry 107, which nothing reads, while `strategic_resource_efficiency`
+   is. Only a building's modifier of that key would reach this term
+   (`FINDINGS-modifierslots.md`, 2026-12-02).
 5. **a land unit**: `1000 + (the country's amm_movement_speed) * (the share of its brigades
    that are is_mobile) / 1000`, where that share is positive. `rubber` is what gives
    `amm_movement_speed` in the base game. (`CSubUnitDefinition +0x35` is `is_mobile`.)

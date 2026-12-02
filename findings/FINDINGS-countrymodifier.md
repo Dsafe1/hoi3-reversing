@@ -260,7 +260,11 @@ that has it:
   standing**: 1 for an undamaged province, less for a bombed one.
 - A province with **no** infrastructure has a quotient of -1 and gives nothing.
 - Entry 105 is added flat. Its definition key duplicates `NAVAL_INTEL_BOOST`; which script key
-  writes it was not established.
+  writes it was not established. **None does** (2026-12-02, `FINDINGS-modifierslots.md`): 105
+  is `strategic_resource_efficiency`'s *id* and the second `naval_intel_boost`'s *position*, a
+  modifier block files by position, and no key matches the second definition. A file's
+  `strategic_resource_efficiency` goes to entry 106, where the march reads it as the local unit
+  speed; only a building's modifier of that key would land here.
 
 Then, for every country that owns at least one province and is given the controller's resources
 (below):
@@ -335,7 +339,7 @@ minister appointed after the last day ran).
 
 - ~~what the entries of `CMap +0x2A5C` are, and so exactly when two countries on different
   continents share;~~ - the coastlines' regions, section 7;
-- which script key writes province modifier entry 105;
+- ~~which script key writes province modifier entry 105;~~ - none, `FINDINGS-modifierslots.md`;
 - whether anything fills the modifier at `CCountry +0x700`;
 - `0x4F7160`, the test for `fractured_government`;
 - what a faction's own modifier (`CFaction +0x7C`) is loaded from;
