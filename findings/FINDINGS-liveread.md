@@ -1789,3 +1789,36 @@ by which side of each supply sale proposes first - a route is exchanged in its p
 last in the seller's own day (sections 140 and 141), so sales on a seller's own routes raise its supply need and sales
 on buyers' routes do not. A single run of the original is no measure of where the AI's economy settles. `confirmed` for
 the three runs; the spread's width beyond three runs is not measured.
+
+## 156. A delegated headquarters' garrison fill counts the player's own divisions and never sends them (confirmed, 2026-12-03)
+
+**Question**: does the garrison fill of a headquarters the player hands to the AI send the player's own divisions - those
+with no agent anywhere up their chain - to its garrison targets, as section C.2b of `FINDINGS-moving.md` read it on
+2026-11-28 and OpenHOI3 built it? A BlackICE player's save in OpenHOI3 had a delegated headquarters round a revolt draw in
+divisions of two theatres the player commanded; nobody had seen it in the original.
+
+**Read again on the listing**: the branch at `0x8CAE71` pushes those divisions onto a **local copy** of the garrison
+vector (`[ebp-0x34]`, copied from the argument `[ebp+0xC]` at `0x8CAD60`-`0x8CADEE`). The copy is handed to
+`CAIUnit::CountUnitsAtPositions` at `0x8CAFDB` and freed at `0x8CB7C4`, and is read nowhere else. The share each target
+wants (`0x8CAFE0`) and the candidate loop (`0x8CB2C0`: `ebx = [arg]`, end = begin + 4 x count) read the argument. So the
+player's divisions are counted where they stand or are bound, and only the garrisons are ever candidates.
+
+**Done**: the user's `Germany1936_03_01_22.hoi3` (BlackICE, Germany, Dortmund HQ handed to the AI, a revolt at 2494)
+loaded on the running game with two probes armed before Play: `probes/hoiaimoves.lua` (every `CEU3AI::MoveUnit` with its
+caller) and `probes/hoigarrisonfill.lua` (each entry of `CAIUnit_FillGarrisons` with its garrison count, and each
+division the played-country branch pushes, an int3 at `0x4CAEDB` reading `ebx`). Run three days. Beside it, OpenHOI3 on the
+same save with the delegated division rule as the record had it: its Dortmund HQ wants one garrison at 2374 and sends
+the player's 9. Infanterie-Division there from 2316 in its first pass, 1936.3.1 at 22:00.
+
+**Found**: the fill of Dortmund HQ's agent is entered at every pass with a garrison count of 1, and its branch pushes 48
+of the player's divisions, the 9. Infanterie-Division at 2316 among them, from the first pass on (1,056 pushes in all).
+No move comes from the fill (caller `0x4CB751`) in the three days; Germany's moves are Dortmund HQ's own march to 2374
+(caller `0x4D57DE`) and its seven truck divisions' attacks on 2494 (`0x4D7AB3`, 18). A walk of Germany's unit list
+(`CCountry +0xBAC`) on the paused game put Dortmund HQ's agent (`+0x198`) on that headquarters alone: 48 of Germany's 55
+divisions have no agent up their chain.
+
+**What it shows**: in the original a delegated headquarters fills its garrisons with its own garrison divisions only; the
+player's agentless divisions only make a target count as held. Section C.2b and the record's
+`CAIUnit_FillGarrisons` said they were candidates, and are corrected. `confirmed`, by the listing and the run. Two weeks
+of an earlier setup (`Germany1936_02_27_02.hoi3`, the same headquarters with no hold provinces in its area) gave the
+headquarters no garrison targets, so its fill was never entered, in the original and in OpenHOI3 alike.

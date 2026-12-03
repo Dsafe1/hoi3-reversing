@@ -320,7 +320,7 @@ whether anything fills it.
 
 ### A.5 Garrisons placed (`CAIUnit_FillGarrisons`, `0x4CACB0`) and the rear (`CAIUnit_PlaceReserves`, `0x4CB840`)
 
-**Garrisons.** Each target wants |garrisons| / |targets|, the first remainder ones one more. A threatened target adds the brigades of hostile land units heading in. The want is capped at the stack cap. Candidates are the garrison divisions, plus every agentless division of the played country. A candidate must be out of battle, free to leave, in the target's area (any area if that is a focus area), and not in a threatened province; unless the target is threatened, it is not pulled from a fuller hold position. The nearest by squared distance wins (x2 for a role-5 army leaving a higher-scored position).
+**Garrisons.** Each target wants |garrisons| / |targets|, the first remainder ones one more. A threatened target adds the brigades of hostile land units heading in. The want is capped at the stack cap. Candidates are the garrison divisions alone; for the played country every agentless division of its is **counted** where it stands or is bound, but never sent (corrected 2026-12-03, C.2b and `FINDINGS-liveread.md`, section 156). A candidate must be out of battle, free to leave, in the target's area (any area if that is a focus area), and not in a threatened province; unless the target is threatened, it is not pulled from a fuller hold position. The nearest by squared distance wins (x2 for a role-5 army leaving a higher-scored position).
 
 **Rear.** One record per second-ring province, cap = round(10 x effective infrastructure). Each held-back division with no blocking order, not a garrison, and not already within such a province's cap: **stays** if it is beside a war candidate's province across a river or in a fort, with strength and organisation > 0.3; **stays** if it is beside war-candidate units, fit, and our other idle divisions there are fewer than half those units; otherwise goes to the ring province with the lowest distance + 20 x have - 30 x (its depot hops - that province's).
 
@@ -566,9 +566,15 @@ both the played country.
   objectives' order (`0x8B8620`-`0x8B86B4`, the flag read off `agent +0x60` at `0x8B8627`). In step 3 a front
   province whose controller is not `IsFrontWorthyEnemy` counts where its area is on list A (`0x8B8A60`, `0x8B8B0A`), is
   **never halved**, sets anyFront, and is weighed by `IsWarCandidate` as any other.
-- **The garrisons' candidates** (A, `CAIUnit_FillGarrisons`): for the player (`0x8CAE71`), every unit of
+- **The garrisons' count** (A, `CAIUnit_FillGarrisons`): for the player (`0x8CAE71`), every unit of
   `CCountry +0xBAC` at `oob_level` 4 with no agent anywhere up its chain - `+0x198`, then each superior's up `+0x1E0`
-  (`0x8CAEA6`-`0x8CAED9`) - is pushed after the garrison vector. The share each target wants is still the vector's count.
+  (`0x8CAEA6`-`0x8CAED9`) - is pushed onto a **local copy** of the garrison vector (`[ebp-0x34]`, filled from the
+  argument at `0x8CAD60`-`0x8CADEE`), and that copy goes only to `CAIUnit::CountUnitsAtPositions` (`0x8CAFDB`) and is
+  freed at the end (`0x8CB7C4`). The share each target wants and the loop that picks whom to send both read the
+  argument `[ebp+0xC]` (`0x8CAFE0`, `0x8CB2C0`), the garrisons alone. **So the player's divisions make a target count as
+  held, and are never sent.** This said until 2026-12-03 that they were pushed "after the garrison vector", read as
+  candidates - and OpenHOI3 built them so; the running original sent none in three days where they were on the copy at
+  every pass (`FINDINGS-liveread.md`, section 156).
 - **The attack** (B, `CAIUnit_ManageLandUnits`): in the launch (`0x8D7A4A`) and the cancel after it (`0x8D7B32`), an
   attacker with no agent up its chain is passed over. A scan of the whole function (`0x8D57F0`-`0x8D7F7E`) for `+0x2C`
   and `+0xC34` finds these two and no other, so **the target scoring has no played branch**.
