@@ -488,7 +488,7 @@ Objects the game makes and never persists: managers, caches, the AI.
 | `CCounterStack` | `C3dVisibleObject` | 0x158 | 3 |  | 2 |  | 21,748 | part |  |
 | `CCountryEntry` | `CStandardlistboxItem` | 0x88 | 10 |  | 6 |  |  | read |  |
 | `CCountrySelectionItem` | `CStandardlistboxItem` |  |  |  | 1 |  |  | RTTI |  |
-| `CCountryView` | `CReloadableInterface` |  | 8 |  | 13 |  |  | read |  |
+| `CCountryView` | `CReloadableInterface` |  | 8 |  | 14 |  |  | read |  |
 | `CCountrylistItem` | `CStandardlistboxItem` | 0xC0 | 7 |  | 9 |  | 152 | read |  |
 | `CCreditsScreen` | `CFrontEndView` | 0x238 | 15 |  | 7 |  |  | read |  |
 | `CCurrentModelEntry` | `CStandardlistboxItem` |  |  |  |  |  | 48 | RTTI |  |
@@ -1251,7 +1251,7 @@ Windows, pages, sprites and the map's own drawing.
 | `CEU3Dialog` | `CUpdateable` |  | 3 |  | 8 |  |  | part |  |
 | `CEventWindow` | `CUpdateable` | 0xA0 | 12 |  | 4 |  |  | read |  |
 | `CExpeditionaryForceDialog` | `CEU3Dialog` |  | 5 |  | 11 |  |  | read |  |
-| `CFixedWindow` | `TWindow` |  | 40 |  | 27 |  |  | read |  |
+| `CFixedWindow` | `TWindow` |  | 40 |  | 29 |  |  | read |  |
 | `CFont` | `CPersistent` |  |  |  |  |  |  | RTTI |  |
 | `CGui` | `TGui` `CPersistent` `CFactory` |  | 12 |  | 5 |  |  | read |  |
 | `CGuiObject` | `TCollisionObserver` |  | 10 |  | 2 |  |  | read |  |

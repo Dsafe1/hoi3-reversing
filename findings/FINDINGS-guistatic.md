@@ -574,6 +574,56 @@ or after them, and the picture set after them does not climb back over them. Bla
 is the two together; with the flag declared after the picture, either alone would keep it on top. `confirmed`. The
 division designer's counter, which *is* raised, is given its sprite by name, through slot 57.
 
+### 6.5 Which window is in front: the event's, the popup's and the country screen's (read 2026-12-03)
+
+*Asked for OpenHOI3, which kept an event's window under the country screens on the maintainer's account of 2026-10-14.
+On 2026-12-03 the maintainer reported the other half: an event a decision fires comes up **in front of** the diplomacy
+screen, and is behind it only once the screen has been shut and opened again. Fragment `window-front-and-back.json`.*
+
+Top-level windows are all children of the one scene root, so by 6.1 **each is drawn in the order it was last attached
+there**, and three functions do the attaching. `confirmed`, each on its listing.
+
+| | what it does to the window's node (+0x484) | who calls it |
+| --- | --- | --- |
+| the constructor (6.1) | attached last under the root: **in front of every window there is** | every window made by name (`CGui::CreateWindow` passes no parent node) |
+| `CFixedWindow::BringToFront`, slot 11 (`0xAC11D0`) | detached (slot 32) and attached last (slot 29) under the root (`[+0x84] + 0x6B9E0`) - always the root: **in front again** | below |
+| `CFixedWindow::SendToBack`, slot 44 (`0xAC1280`) | detached and linked in **before the root's first child** (root `+0xDC`): **behind every window there is** | the message popups' four builders |
+
+`CEU3DialogGui` overrides slot 11 (`0x63E540`: the same pair, then its shields) and inherits slot 44. The name
+`SendToBack` is ours; `BringToFront` was the record's name for the slot already.
+
+**An event's window comes up in front of everything.** `CEventWindow::CEventWindow` makes it through
+`CGui::CreateWindow`; what it hands over as the second argument (the host's slot 16) is the window's *owner*, not a
+parent node - corrects `FINDINGS-eventfire.md`, 3.1 - so the window is top-level and last. The constructor calls neither
+slot 11 nor slot 44 on it (its listing searched, `0x9C2010`..`0x9C34A0`), and `CEventWindow::Update` moves nothing. So it
+stands over an open country screen, over the top bar and over every other event's window, until something else is
+raised.
+
+**A country screen is raised as it opens, and only then.** `CInGameIdler::OpenCountryView` calls the screen's slot 8
+just before its slot 2 (Show) (`0x66581F`, `0x665835`), and slot 8 is `CCountryView::BringToFront` (`0x6EB3B0`, one
+body in all seven tables): slot 11 on the `topcolor` window (+0xAC), then on the main window (+0xA8) by tail jump. Then,
+whether the toggle opened a screen or shut one, slot 11 on `diplomessageicons_window` (`0x665845`) and on the top
+bar's window (`0x6658CD`). Before the screen, `CInGameIdler_ShowMenuBackground` has raised `menubar` and the picture
+in it. So after an opening the order ends *menu bar and its picture, the screen's strip, the screen, the offers'
+icons, the top bar* - and **an event's window that was up is under all of them, while one made afterwards is over
+all of them until the next toggle**. That is both halves of what the maintainer saw. The Statistics is made anew each
+time it opens (`0x673575`, after the same `ShowMenuBackground`), so it too starts in front, and the top bar is raised
+after it (`0x6735E0`).
+
+**A message's popup comes up behind everything.** `BuildMessagePopupText` and its three sister builders end by calling
+the popup window's slot 44 (`0x4383A9`, `0x4533E9`, `0x454E7B`, `0xA5601B`) - slot 11 instead only for the four type
+names left from EU3 (WECARDINALBRIBE, WEFCARDINABRIBE, CURIACONTROLLER, CARDINALBRIBE). So **a new popup stands under
+the older popups** - the cascade of `FINDINGS-messageshow.md`, section 3, point 11, runs down and right *underneath* -
+under an event's window, under the panels, and under a country screen and the picture behind it where one is up.
+Nothing was found that raises one afterwards (`CEU3Dialog::BringToFront`, slot 9, has callers among the diplomatic
+dialogs, none among the message dialogs - not searched exhaustively: `inferred`).
+
+**Nothing raises a window on a click.** `click_to_front` hangs slot 11 on the background's observer (the jump at
+`0xAC1B80`, `FINDINGS-windowdrag.md`), and no file sets the key (6.1).
+
+*Not read*: where the panels the in-game screen makes as it is entered stand among each other, and whether showing
+one raises it; what closing the Statistics raises.
+
 ## What is not established
 
 1. **Six of the twelve widget classes still have no name, and the static routes are exhausted.**

@@ -142,14 +142,16 @@ CProvince and CInGameIdler; called from each dialog's constructor where `popup_k
     Each new one moves the handler's count (+0x2C) on, back to 0 after 10, and stands 10 x count right
     and down of its base and 40 more down: **they cascade over 11 places**. A coordinate whose window
     would cross the right or bottom edge is set to the screen's size **less 10**, which leaves most of
-    it off the screen. Which draws on top was not read.
+    it off the screen. **The older draws on top**: each new popup is sent behind every window (read 2026-12-03,
+    `FINDINGS-guistatic.md`, section 6.5).
 12. **Shown**: a message's dialog is hidden while the custom game's settings' first byte is set (slot 4,
     0x113080) - the same unexplained gate as the event window's.
 13. **Closed**, it is taken off the list of dialogs (`CEU3Dialog` slot 1).
 14. **No tooltip** for a DefaultPopup; `CInGameIdler` slot 37 answers only for kind 3 (the election's
     chart and minister lists).
 15. Four leftovers of EU3 - WECARDINALBRIBE, WEFCARDINABRIBE, CURIACONTROLLER, CARDINALBRIBE - get the
-    window's slot 11 where every other type gets slot 44; what those do was not read.
+    window's slot 11 where every other type gets slot 44 - the raise, and `CFixedWindow::SendToBack` (read 2026-12-03,
+    `FINDINGS-guistatic.md`, section 6.5).
 
 ## 4. The log
 
@@ -465,7 +467,7 @@ later changes; pausing is single player's only, and goes through the command que
 The election popup's builders (0x654640, 0x534A0) and where `MessageDialog_PressSecond` is attached;
 `CFunctionMessage<T>`'s fields; how long a map text lasts (0xAC8AA0); the screen's slot 95 byte
 (+0x12D8), taken as "paused" by inference; a dialog's base position (the window's slot 26), the window's
-slots 11 and 44, and which popup draws on top; what the custom game settings' first byte means; the
+~~slots 11 and 44, and which popup draws on top~~ (read 2026-12-03, `FINDINGS-guistatic.md`, section 6.5); what the custom game settings' first byte means; the
 settings panel's tab code (0x26DFC0, 0x26F3F0) and the log window's toggle (0x24C8C0), decompiled only;
 what colour `§b` is, and the user folder's flag in the file layer; whether index 0 of the government
 positions is a placeholder.

@@ -44,7 +44,7 @@ own in most of them.
 | 0 | `0x6EB3D0` | **Rebuild**: hide (slot 4), destroy and remake the main window by the name it had, then remake the second window as `'topcolor_politics'` (`0x6EB469`) - the base's default; production and technology make their own in their constructors (`'topcolor_production'`, `'topcolor_technology'`) |
 | 2 | `0x6EB380` | **Show**: show the window at `+0xAC`, show the window at `+0xA8`, tail-jump to slot 11 |
 | 7 | `0x6EB4E0` | is it on screen: the main window's `+0x5B` |
-| 8 | `0x6EB3B0` | slot 11 of both windows, the second by tail jump |
+| 8 | `0x6EB3B0` | **BringToFront**: slot 11 of both windows, the second by tail jump - the screen raised over every other window (`FINDINGS-guistatic.md`, section 6.5, read 2026-12-03) |
 | 9 | `0x6EB4F0` | **the country skin**, below |
 | 11 | `0x6EC150` | **the automation line**: sets `automation_setting` to the text `0x6EB910` returns for the local player's setting for this view (`OPT_NORMAL` / `OPT_AICONTROL`), calls slot 14, and enables `mode_arrow_left`, `mode_arrow_right` and `close_button` |
 | 14 | `0x6EC3E0` | greys the main window (its slot 38 with 0 or 1) according to whether the local player's setting for this view is 1 |

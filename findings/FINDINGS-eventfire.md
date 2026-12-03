@@ -390,7 +390,8 @@ The constructor (`0x5C2010`) asks one thing, **whether the scope has a province*
 | picture when none loads | `GFX_event_no_image` | `GFX_prov_event_no_image` |
 
 The window is made through the scope country's interface host (`CCountry +0xF1C`): its slot 14 gives
-the gui, the gui's slot 11 makes the window by name, slot 16 gives the parent. It stands where its
+the gui, the gui's slot 11 makes the window by name, slot 16 gives its owner - **not a parent node**, corrected 2026-12-03:
+the window is top-level and comes up in front of every other (`FINDINGS-guistatic.md`, section 6.5). It stands where its
 file puts it; no code moves it, and it is `moveable`.
 
 | element | kind | what goes in it | tooltip | |
@@ -539,7 +540,8 @@ at the click**. The AI posts the same command through the same function (VA `0x8
 - What is drawn when the picture file is missing.
 - What a button's `+0x2C` is (the pressed flag, inferred).
 - What the custom-game settings' first byte means.
-- The order stacked event windows are drawn in.
+- ~~The order stacked event windows are drawn in.~~ The newest in front, each being made last: read 2026-12-03,
+  `FINDINGS-guistatic.md`, section 6.5.
 - How often `CDiplomacyView`'s slot 6 runs; the list box's slots 20 and 21 at the end of the rebuild;
   the rest of `CEU3Idler::Update`; the key of the adjectives' table (VA `0x517AC9`).
 
