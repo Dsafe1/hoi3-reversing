@@ -394,6 +394,16 @@ byte first and leave with `xor eax, eax` (`0x78F8EF`, `0x78F972`) - so only the 
   `faction_offset` (0, 60); its `faction_symbol_button` given the frame `CFaction +0x3C`, the faction's
   `icon` (slot 18, `0x7818C4`-`0x7818CF`), and its `name` the faction's slot 6 text. That the list is the
   three factions of `common/ideologies.txt` in the file's order is inferred.
+- **A click on a box's `faction_symbol_button` lists the faction's members, as a sort button's does**
+  (said here 2026-12-03; the record's entry for the glue had it, this section did not). `BuildWidgets`
+  gives each box the same glue it gives each sort window - `CDiplomacyView_FactionWindowGlue_Construct`
+  (`0x78FBD0`), called at `0x7817D0` after the `faction_box_window` is made and again at `0x781AED` after
+  the `diplomacy_faction_sort_window` - and the glue attaches its one handler, `0x78FCF0` ->
+  `ListFactionMembers`, to the window's `faction_symbol_button` where slot 13 finds one (`0x78FC2E`-
+  `0x78FC58`), and to its `faction_symbol_big_button` only where it does not (`0x78FC99`). `confirmed` on
+  the bytes. So in a mod whose sort windows show nothing - BlackICE's, `FINDINGS-guistatic.md`, section 6 - a faction is still listed
+  from its box, which is what its file draws as a button there; the maintainer's play of the original
+  agrees.
 - **Slot 6 of `CFaction`** (`0x522590`) is `GetText` of the faction's tag (`+0xC`) rendered - the
   localised `axis`, `allies`, `comintern`: "Axis", "Allies", "Comintern".
 - **Each frame** from Update (and from `BuildWidgets` and Show): every box's `victory_progress` is given
