@@ -1822,3 +1822,46 @@ player's agentless divisions only make a target count as held. Section C.2b and 
 `CAIUnit_FillGarrisons` said they were candidates, and are corrected. `confirmed`, by the listing and the run. Two weeks
 of an earlier setup (`Germany1936_02_27_02.hoi3`, the same headquarters with no hold provinces in its area) gave the
 headquarters no garrison targets, so its fill was never entered, in the original and in OpenHOI3 alike.
+
+## 157. A unit falling back with no way left stops falling back, every hour (confirmed, 2026-12-03)
+
+**Question**: what ends a unit's fall-back when its way is emptied before it gets anywhere? An observer game of BlackICE in
+OpenHOI3 held 18 to 89 land units in every quarterly save from 1940 on saved with `retreat=yes`, no path, no battle and
+no order - 31 Soviet divisions, corps and army groups deep in German-held land by January 1942, standing at organisation
+nought, skipped by the AI as falling back and attacked by nobody, a unit falling back being nobody's enemy.
+
+**How OpenHOI3 made them** (its own run, a probe on where each unit was last marked falling back and where its way was
+emptied): in one pass of a country's AI the land block's fall-back (`CAIUnit_FallBackFromLosingDefences`) orders a
+headquarters defending a losing battle away, `CEU3AI::MoveUnit` writing its pending destination (`CUnit +0x2CC`); then
+`CAIUnit_PullHeadquartersIn` (row 16, after the land block's row 15, as `FINDINGS-agents.md`'s table has them) picks
+the province among its subordinates - where it already stands - and, that pick not being the pending destination,
+moves it there; `MoveUnit` gate (4), a unit sent where it stands with `+0x2CC` above nought, posts the stand-down
+(`CUnit::AIStandDown`, a `CCancelMovementCommand`). The drain runs the move, which takes it out of its battle and, as it
+held ground, marks it falling back (`SetUnitPath`, `0x5C9B11`) with its way; then the halt, `CUnit::CancelMovement`,
+which empties the way and leaves `+0x158` as it was. Five of six caught so; the sixth, a strategic redeployment halted
+in `CUnitOrders`.
+
+**What the original does about it, on the listing**: `CUnit::UpdateHourly`, after the trespassing mark (`+0x1A8`) and
+before the fleet's removal from a port it may not stand in:
+
+    0x5B9D76  cmp byte  [esi+0x158], 1     ; falling back
+    0x5B9D7D  jne 0x5B9D8D
+    0x5B9D7F  cmp dword [esi+0x140], ebx   ; the path's count (the CList at +0x138), ebx = 0 since 0x5B9D2A
+    0x5B9D85  jg  0x5B9D8D
+    0x5B9D87  mov byte  [esi+0x158], bl    ; no longer falling back
+
+for every unit, every hour, of any kind. Of the byte stores to `+0x158` in the image (`fieldchain.py --field 0x158
+--writes`), the unit's are `CUnit::CUnit` (made clear), `CUnit::RetreatFromCombat` (`0x565841`, `0x565AF9`) and
+`SetUnitPath` (set), `CUnit::AdvanceMovement` (`0x5CAC3D`, arriving), `CUnit::CheckOrderAndCombat` (`0x5BA71E`) and
+this one.
+
+**OpenHOI3 had no such line**, so its stuck units fell back for good. With it, built 2026-12-03: the January 1942 save's
+22 and the October 1941 save's 14 stop falling back within the first hour and none sticks in the thirty days after; the
+Soviet units of the first take up their attacks and lines again, and the Germans fight the ones that stand on their
+ground.
+
+**And a slip in the record**: `CAIUnit_PullHeadquartersIn` said its 'where the unit is going' came from `0x7AAF00` for a
+moving unit. The call at `0x8CC38E` is `0x89AF00`, `CUnit::GetMovementDestinationProvince`, which answers the pending
+`+0x2CC` first: where it answers a province the unit goes straight to the pick (`0x8CC397`), and only with none does the
+pull run its standing tests and take `+0x130` (`0x8CC3E9`). So a headquarters the same pass has just sent somewhere is
+always looked at - which is how this pull meets the fall-back's move.
