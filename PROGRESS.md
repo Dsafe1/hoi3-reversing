@@ -706,7 +706,7 @@ Objects the game makes and never persists: managers, caches, the AI.
 | `CVictoryConditionItem` | `CStandardlistboxItem` | 0x38 | 5 |  | 2 |  |  | read |  |
 | `CVictoryConditionsView` | `CReloadableInterface` | 0x7C | 5 |  | 4 |  | 1 | read |  |
 | `CViewsTextureManager` | `CLostDeviceInterface` | 0x4C | 11 |  | 3 |  | 1 | read |  |
-| `CWindowForChildUnitsEntry` | `CUnitViewBaseEntry` |  |  |  | 5 |  |  | RTTI |  |
+| `CWindowForChildUnitsEntry` | `CUnitViewBaseEntry` |  |  |  | 6 |  |  | RTTI |  |
 | `CWindowForLoadedUnitsEntry` | `CUnitViewBaseEntry` |  |  |  | 6 |  |  | RTTI |  |
 | `CWindowForSubUnitsEntry` | `CUnitViewBaseEntry` |  |  |  | 5 |  |  | RTTI |  |
 | `CWindowObservable` | `VCWindowClassObservable::anon::VCWindowObserver::__CObservable` |  |  |  |  |  |  | RTTI |  |

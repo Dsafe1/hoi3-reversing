@@ -349,6 +349,30 @@ The fill makes a `CChildUnitEntry` for each unit `CountChildrenShown` counts and
 `NUM_GROUPS` (level 1), `NUM_ARMIES` (2), `NUM_CORPS` (3) and `NUM_DIVISONS` (4, the key is
 spelt so), those that are not 0, in that order, with `, ` between - "2 Corps, 1 Division(s)".
 
+**The rows are sorted by level** (read 2026-12-04, on the maintainer's question whether a theatre's
+attached units are sorted at all; fragment `child-rows-by-level.json`). The fill does not add the
+children as the unit holds them. It walks the unit's children (`+0x1E4`) in their order, and puts
+each one it keeps into a local list through `CUnitList_InsertByOobLevel` (`0x76FE70`, `0x755FA3`).
+That function walks back from the tail and inserts the unit after the last one whose `oob_level`
+(`+0x1F4`) is not greater than its own, or at the head if every one is greater. Only then does it
+make a row for each node of that list, appended by `GuiListBox::AddEntry` (slot 4, which appends
+at the tail; `0x756009`). So the panel shows:
+
+    army groups (1), armies (2), corps (3), divisions (4), fleets (5), air (6)
+
+Units at the same level keep the order they have under the unit, which is the order they were
+attached in, or their order in the save after a load. A theatre (0) has no parent to be listed
+under. Nothing else is compared: not the name, the strength or the kind of division. `confirmed`, off the listing
+`0x755F13`..`0x756010` and `0x76FE70`..`0x76FF33`. It is the unit-level twin of the brigades' insert
+by `priority` (`FINDINGS-subunitorder.md`), with the opposite direction: brigades highest first,
+units lowest level first.
+
+The levels come from the block's own key as the unit is made (`FINDINGS-leaderassign.md`, section
+3.1). The update rebuilds the whole list only when `CountChildrenShown` no longer matches the row
+count (`0x755BAC`). A unit attached while the panel is open therefore lands in its sorted place,
+because a new count means a full refill. **Hardcoded**: the order and the tie rule. Nothing in the
+`.gui` or the defines reaches it.
+
 **Both windows are as high as their rows** (slot 5 of the observer table, `0x754230` and
 `0x755C70`, which is what the list of entries of their own heights asks):
 
