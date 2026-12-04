@@ -1,0 +1,96 @@
+{
+ "agent": "main session, 2026-12-04",
+ "question": "Where an interface widget keeps the font its text is drawn in, how a change of it takes effect, and what the pick writes for the widget under the mouse - for BiceLib's UI Fonts page.",
+ "source": "reversing/findings/FINDINGS-uifont.md",
+ "addresses": [
+  {
+   "rva": "0x687F30",
+   "kind": "function",
+   "name": "GuiObject_textBoxType::SetText",
+   "signature": "void __stdcall GuiObject_textBoxType::SetText(GuiObject_textBoxType* textBox@ESI, Hoi3CString* text@EDI)",
+   "no_signature": null,
+   "comment": "**Sets a text box's text.** The box in ESI, the string in EDI. Compares the string with the one at +0xD8 (0x4173C0) and returns when they are equal; otherwise assigns it and has the object at +0x4C lay it out again (slot 61, CTextSprite::SetText), handing it **the caller's string** (EDI, not +0xD8), the font name at +0x70, the string at +0x8C, the words at +0xA8 and +0xAA and the fields at +0xAC, +0xB0, +0xC4 and +0xC8. **That call is bracketed by the box's font object (+0x12C): its slot 15 (CEU3BitmapFont::PushColor) with the box's CColor at +0x110 before, its slot 17 (PopColor) after** - so the text starts in the box's colour. What CTopBar::Update sets every figure through. The name is ours. See reversing/findings/FINDINGS-uifont.md, section 1.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-topbar.md",
+   "revises": "adds the PushColor/PopColor bracket on +0x12C and that slot 61 is handed the caller's string; the rest unchanged",
+   "evidence": "Disassembled 0xA87F30-0xA87FC4: `mov ecx,[esi+0x12C]; mov eax,[ecx]; mov eax,[eax+0x3C]; lea edx,[esi+0x110]; push edx; call eax` before the slot 61 call (`push edi` last), and `mov ecx,[esi+0x12C]; ... call [eax+0x44]` after it. Wrong if +0x12C were not the font: the constructor stores StringHashFind_AtC's answer there (0xA87AA9)."
+  },
+  {
+   "rva": "0x732350",
+   "kind": "function",
+   "name": "CGuiText::CGuiText",
+   "signature": null,
+   "no_signature": "twelve stack arguments by `ret 0x30`, with the gui in ECX; not traced one by one",
+   "comment": "**The object an instantTextBoxType - and a button's caption, which GuiButton_Construct makes at +0x94 - draws through**, 0x1D4 bytes, vftable 0x1606C70, no RTTI - the class name is ours. Keeps the text at +0x150, the position at +0x188, the border at +0x198, maxWidth and maxHeight at +0x1A0 and +0x1A4, the orientation at +0x1A8, **the format at +0x1AC - 0 left, 1 right, 2 centre** - fixedsize at +0x1B8 and the font at +0x1BC, **looked up by name in the graphics' (+0x14C) `fonts` registry (+0x88) and then its `bitmapfonts` (+0x94), with StringHashFind_AtC** - so either kind of font - and the font's colour (its slot 16, a CColor) copied into the colour block at +0x16C that CGuiText::Draw pushes. **Where fixedsize is set and there is text, the text is cut at once by the font's slot 12 (CEU3BitmapFont::FitTextWithEllipsis) with maxWidth and maxHeight as given; only then is each of the two made 200 where it is 0** - so an instantTextBoxType of no maxWidth breaks at 200, never at slot 8's own 320. See reversing/findings/FINDINGS-uifont.md, section 2.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-textdraw.md",
+   "revises": "the font is found through the graphics' two font registries, not 'through the gui', and its colour is copied into +0x16C",
+   "evidence": "Disassembled 0xB324B1-0xB3250A: `mov ebx,[esi+0x14C]`, `lea eax,[ebx+0x88]; call 0xA77F90`, on null `lea eax,[ebx+0x94]; call 0xA77F90`, `mov [esi+0x1BC],eax`, then `call [vftable+0x40]` and the answer's +4, +8, +0x10 stored at +0x170, +0x174, +0x17C. Wrong if 0xA77F90 were not the name lookup: it is the recorded StringHashFind_AtC."
+  }
+ ],
+ "structs": [
+  {
+   "name": "CGuiText",
+   "comment": "**The object an instantTextBoxType and a button with no sprite draw their text through** (CGuiText::CGuiText, vftable VA 0x1606C70, no RTTI - the name is ours). Lays its text out through its font every frame (CGuiText::Draw, font slot 8), so a change of the font at +0x1BC shows on the next frame. See reversing/findings/FINDINGS-textdraw.md and reversing/findings/FINDINGS-uifont.md.",
+   "evidence": "Its constructor and Draw are recorded (0x732350, 0x7326C0); the three fields below are read off the constructor's stores."
+  }
+ ],
+ "struct_fields": [
+  {
+   "struct": "CGuiText",
+   "offset": "0x150",
+   "name": "text",
+   "type": "Hoi3CString",
+   "comment": "The text drawn - cut to the box by the font's slot 12 where fixedsize is set. CGuiText::GetSize measures it.",
+   "evidence": "CGuiText::CGuiText's and CGuiText::GetSize's recorded comments; GetSize hands +0x150 to the font's slot 13."
+  },
+  {
+   "struct": "CGuiText",
+   "offset": "0x16C",
+   "name": "color",
+   "type": "CColor",
+   "comment": "**A copy of the font's colour** (its slot 16) made as the text is made, and what CGuiText::Draw hands to the font's slot 15 (PushColor) before each draw. Not refreshed when +0x1BC changes. See reversing/findings/FINDINGS-uifont.md, section 2.",
+   "evidence": "0xB324EF-0xB3250A: the slot 16 answer's +4 (token), +8 and +0x10 (r g b a) stored at +0x170, +0x174, +0x17C, which is a CColor at +0x16C by the record's CColor layout."
+  },
+  {
+   "struct": "CGuiText",
+   "offset": "0x1BC",
+   "name": "font",
+   "type": "void *",
+   "comment": "The font, a CEU3BitmapFont or a `font = { }` block's TrueType font, looked up by name in the graphics' `fonts` registry and then `bitmapfonts` (StringHashFind_AtC). Asked for slots 15 and 8 on every draw. See reversing/findings/FINDINGS-uifont.md, section 2.",
+   "evidence": "0xB324DC `mov [esi+0x1BC],eax` after the two lookups; CGuiText::Draw's recorded comment reads the font from here."
+  },
+  {
+   "struct": "GuiObject_textBoxType",
+   "offset": "0xF4",
+   "name": "font_color",
+   "type": "CColor",
+   "comment": "A CColor, set from the font's colour (its slot 16) by the constructor, as +0x110 is. What reads it apart from +0x110 was not followed. See reversing/findings/FINDINGS-uifont.md, section 1.",
+   "evidence": "0xA87868 `mov [esi+0xF4],edx` (a table pointer, as at +0x110), then 0xA87ABC-0xA87AE2 the slot 16 answer's token, r g b a and opaque at +0xF8, +0xFC, +0x104, +0x10C."
+  },
+  {
+   "struct": "GuiObject_textBoxType",
+   "offset": "0x110",
+   "name": "color",
+   "type": "CColor",
+   "comment": "**The colour the text is rendered in**: GuiObject_textBoxType::SetText pushes it on the font (+0x12C, slot 15) around the render. Starts as the font's colour, copied from +0xF4. See reversing/findings/FINDINGS-uifont.md, section 1.",
+   "evidence": "0xA87F64 `lea edx,[esi+0x110]` pushed to [font vftable+0x3C]; 0xA87883/0xA8788D the token 0x18D at +0x114 and the table pointer at +0x110; 0xA87AEA-0xA87B1B the font's colour copied in."
+  },
+  {
+   "struct": "GuiObject_textBoxType",
+   "offset": "0x12C",
+   "name": "font",
+   "type": "void *",
+   "comment": "**The font object**, looked up by the font name (+0x70) in the graphics' `fonts` registry and then `bitmapfonts` (StringHashFind_AtC) by the constructor. Used by SetText for the colour push and pop only - the render finds its font again by the name. So a change of font has to change both this and +0x70. See reversing/findings/FINDINGS-uifont.md, section 1.",
+   "evidence": "0xA87A8A-0xA87AA9: `mov edi,[esi+0x48]`, `lea eax,[edi+0x88]; call 0xA77F90`, on null `lea eax,[edi+0x94]; call 0xA77F90`, `mov [esi+0x12C],eax`; read back at 0xA87F59 and 0xA87FB3."
+  },
+  {
+   "struct": "CGuiObject",
+   "offset": "0x3C",
+   "name": "hover_depth",
+   "type": "int",
+   "comment": "**How deep the pick may be for this widget to count as under the pointer** (CGuiObject::OnPointerOver): -1 always; 0 and up only where the pick's depth is at most this; and -2 or below never makes it the gui's hovered object (CGui +0x98), though its own `hovered` byte is still set. Who writes it was not followed. See reversing/findings/FINDINGS-uifont.md, section 4.",
+   "evidence": "0xA80006-0xA80020: `mov eax,[esi+0x3C]; cmp eax,-1; je` (hovered = 1), `cmp [ebp+8],eax; setle cl; mov [esi+0x2C],cl`, `cmp eax,-2; jle` past the slot 23 test and the store to [gui+0x98]."
+  }
+ ]
+}
