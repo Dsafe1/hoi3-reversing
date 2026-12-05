@@ -25,12 +25,12 @@ how many objects a census found (taken 2026-09-20).
 
 | | classes |
 | --- | --- |
-| `read` | 192 |
+| `read` | 193 |
 | `placed` | 136 |
 | `keys` | 74 |
 | `part` | 188 |
 | `named` | 5 |
-| `RTTI` | 546 |
+| `RTTI` | 545 |
 | **all** | **1141** |
 
 ## What to read next
@@ -594,7 +594,7 @@ Objects the game makes and never persists: managers, caches, the AI.
 | `CParentUnitEntry` | `CUnitViewBaseEntry` |  |  |  | 3 |  |  | RTTI |  |
 | `CPathFind` |  |  |  |  | 5 | CPathFind.hpp |  | RTTI |  |
 | `CPersistent` |  |  | 1 |  | 2 | CPersistent.hpp |  | part |  |
-| `CPieChartLedgerGraphical` | `CGuiObject` | 0xFC |  |  | 1 |  |  | RTTI |  |
+| `CPieChartLedgerGraphical` | `CGuiObject` | 0xFC | 7 |  | 1 |  |  | read |  |
 | `CPiercingAttackComparator` | `CBrigadeSortInterface` |  |  |  |  |  |  | RTTI |  |
 | `CPlannedPathFind` | `CPathFind` |  |  |  | 2 |  |  | RTTI |  |
 | `CPolicyEntry` | `CStandardlistboxItem` | 0x88 | 4 |  | 4 |  |  | part |  |
@@ -665,7 +665,7 @@ Objects the game makes and never persists: managers, caches, the AI.
 | `CStandadDiplomacyDialogue` | `CEU3Dialog` | 0x74 | 3 |  | 2 |  |  | part |  |
 | `CStandardPostConfirm` | `CEU3Dialog` |  |  |  |  |  |  | RTTI |  |
 | `CStandardlistboxItem` | `COption` `TListboxItem` |  |  |  |  |  |  | RTTI |  |
-| `CStatisticsLedger` | `TStatisticsLedger` | 0x2F8 | 12 |  | 14 |  |  | read |  |
+| `CStatisticsLedger` | `TStatisticsLedger` | 0x2F8 | 13 |  | 14 |  |  | read |  |
 | `CStrengthComparator` | `CBrigadeSortInterface` |  |  |  |  |  |  | RTTI |  |
 | `CSubUnitEntry` | `CUnitViewBaseEntry` | 0x128 | 5 |  | 6 |  |  | read |  |
 | `CSunkenShipEntry` | `CStandardlistboxItem` | 0x28 | 1 |  | 1 |  |  | part |  |
