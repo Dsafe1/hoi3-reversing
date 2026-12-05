@@ -574,3 +574,70 @@ What remains open is narrower: **which kinds answer slot 9 true**, read out of t
 5. `CNavalCombatant::Attack`'s positioning arithmetic is its **head**, not its tail, and positioning is consumed by `CNavalCombatant::PickTarget`, not by the damage path.
 
 Confidence: §1, §2, §3, §5–§8 and the §9 set-up are **confirmed** against the bytes (and the trait-kind enum and the flag array each have 8+ and 24 independent agreements respectively). The `CUnit+0xC8` sum consequence, the names I coined for `0x5CD960`, `0x4A9BE0` and the `CTechnologyStatus` fields, and the naval shot-resolution middle are **likely** — read, but not cross-checked twice or against a game.
+
+## 11. A ship's terrain blocks: nothing in a sea battle reads them
+
+*Read 2026-12-05 off `hoi3_tfh.exe`, for the question "do the `attack` and `defence` of a sea terrain's block in a
+ship's unit file (`arctic_sea = { attack = -0.25 defence = -0.1 }`), or of a technology's, do anything in a battle at
+sea". They do not. Addresses are virtual unless marked.*
+
+Four readings, each of which would have shown the opposite.
+
+**1. The naval pass, decoded whole.** `CNavalCombatant::ApplyCombatModifiers` (`0x566480`) runs 754 instructions to
+its one `ret 8` at `0x566E44`. Its calls through a table are slot 0 (the modifier records' constructors), slot 16 (the
+order's kind), slot 15 and **slot 21** at `0x566BDD` (`mov edx,[edx+0x54]`, the shared no-op). **There is no call
+through `+0x50`, slot 20, `AddTerrainModifier`**; nothing in the body reads `+0xC8` (a unit's definition) or the
+combat's terrain (`+0x24` off `+0x3C`), and the only `+0x54` off a register is that slot load. Its ten
+`CSubUnit::AddCombatModifier` calls push `BM_POOR_SCREEN_PENALTY`, `BM_SURPRISE_BONUS`, `BM_DIFFICULTY`,
+`BM_EXPERIENCE`, `BM_MISSION_EFFICIENCY`, `BM_DISSENT`, `BM_LACK_OF_SUPPLIES`, `BM_WEATHER`, `BM_NIGHT_MODIFIER` and
+`BM_LEADER_BONUS` and no other id (`scripts/combatModifierSites.py`). The control is the land pass decoded the same
+way: it shows the slot 20 call at `0x56A967` (`mov edx,[eax+0x50]`) and the slot 21 call after it. The bomber, target
+and air passes have slot 21 and no slot 20 either.
+
+**2. The modifier's one site.** `BM_TERRAIN` (`0x19`) is pushed at one place in the image, `0x56557D` in
+`CCombatant::AddTerrainModifier`, and it goes through `CUnit::AddCombatModifier` onto the **unit's** list
+(`CUnit +0xDC`) - which a sea battle fills for no fleet (section 3), every naval modifier going onto the ship
+(`CSubUnit +0x40`). So even a call would put it where the naval fire does not look.
+
+**3. Every indexed read of the adjuster table in the image.** A unit's terrain adjusters are a table of 0x18-byte
+entries at `CSubUnitDefinition +0x54`, chosen by terrain id. The image was searched for every multiply by 24
+(`lea r,[r+r*2]` followed within six instructions by a `*8` index or `shl r,3`, and `imul r,r,0x18`) with a `+0x54`
+operand within twenty instructions before or eight after, each candidate decoded from the top of its function: 744
+multiply candidates, 18 sites in 15 functions. Those that are the adjuster table:
+
+| function | what it reads |
+| --- | --- |
+| `CCombatant::AddTerrainModifier` `0x565530` | attack, defence - the land battle |
+| `AICombatEstimateAttackValue` `0x8D8C50`, `AICombatEstimateDefenceValue` `0x8D8590` | the AI's own land model |
+| `CAIUnit::GetUnitTerrainModifier` `0x8BE7E0` (two sites) | attack, movement, defence - the land AI |
+| `CUnit::MovementSpeedModifier` `0x5C8D10`, `BuildSpeedModifierTooltip` `0x5C82A0`, `LandOrdersView_EstimateArrival` `0x73D460` | movement |
+| `GetProvinceAttrition` `0x4A0990`, `BuildAttritionTooltip` `0x4A0BA0` | attrition |
+| `CSubUnitDefinition::BuildStatsTooltip` (site `0x5A732E`), the brigade view (site `0x7250D0`), the store at `0x5A4D6A` | text and loading |
+
+The other three hits (`COutLiner::Refresh`, `CSettingsScreen::OnApply`, `0x876561`) index other tables of that entry
+size. **None is in the naval or the air combat code** (`0x561000`-`0x56D400` holds `AddTerrainModifier` alone). The
+search's controls are its own hits: the first pass, which asked for a `lea` as the `*8`, missed
+`CUnit::MovementSpeedModifier` and `GetProvinceAttrition`, both already in the record, and was widened to any memory
+operand indexed `*8` until it found them. Its bound: a read that walks the table instead of indexing it
+(`CSubUnitDefinition::Add` does) or multiplies some other way is not seen by it, which is why readings 1 and 2 stand
+beside it and not on it.
+
+**4. What a sea battle runs, for a read of the battle's terrain.** The naval side's and the naval battle's own
+virtual functions and what they call inside the combat module two levels down - 36 functions, `CNavalCombatant::Attack`,
+`CSubUnit::PickTarget`, `CNavalCombat::Tick`, `CCombat::Tick` and `CCombat::Conclude` among them - were each decoded
+whole and searched for a `[r+0x24]` read off a register loaded from a `+0x3C` (the side's combat) or whose value is
+then asked for its `+0x8` (a terrain's id), and for a `[r+0x54]` off a register loaded from a `+0xC8` or a `+0x58`
+(a unit's or a ship's definition). One hit, `0x5685C3` in `CNavalCombatant::Attack`, and it is a stack slot holding
+the target ship (`mov edi,[esp+0x24]`, then its `+8`/`+0xC` copied to the firer's `+0x9C`/`+0xA0`). The control,
+`CCombatant::AddTerrainModifier`, shows both reads (`0x56553B`, `0x565549`).
+
+**What does reach a ship.** The block's `movement`: `CUnit::MovementSpeedModifier`'s terrain term at `0x5C8E96` is
+gated on the unit having a path (`cmp [ebx+0x140],0`) and on nothing about its kind, and multiplies in
+`1000 + adjuster.movement` of the **next** province's terrain - so a fleet's speed takes it. `attrition` does not:
+`GetProvinceAttrition` answers nought where the brigade is not a land one (its record). And the terrain category's own
+`attack` and `defence` in `map/terrain.txt` have the same single reader as the unit's.
+
+`confirmed` off the bytes for 1 and 2; 3 and 4 are `confirmed` of what each search sees. **Not seen in a running
+game** - `probes/hoinavalterrain.lua` logs the side's thirty `modifier_used` bytes at the naval pass's `ret` and every
+call of `AddTerrainModifier` by the class it ran for; it was armed on 2026-12-05 in a game with no battle at sea and
+has logged nothing yet.
