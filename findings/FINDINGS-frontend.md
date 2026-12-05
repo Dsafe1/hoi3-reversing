@@ -65,8 +65,12 @@ hides the store window, and keeps `simple` in step for views 0 and 8.
 constructor; that this is the string the formatter reads is *inferred* - then ` (`, four letters A-Z from the checksum
 (its sum, >>4, >>8 and >>12, each mod 26) and `)` - exactly, since 2026-11-13: the sum is `CVersion`'s `data` plus
 `executable`, the shifts arithmetic and each remainder C's made positive, and the name is confirmed the formatter's
-(`FINDINGS-checksum.md`, section 4); and where a mod is loaded, `    Mod: ` and the mod's localised name. The
-lobby's `checksum` label gets the same text.
+(`FINDINGS-checksum.md`, section 4); and where a mod is loaded, `    Mod: ` and the mod's localised name. **The
+lobby's `checksum` label gets the version label alone, never the mod's name** - this said "the same text" until
+2026-12-05, which was wrong: `CGameSetup::Prepare` and `CGameSetup::Reload` each set it straight from
+`CVersion_GetLabel` (calls at VA `0x7078B3` and `0x71A69A`) with nothing appended, and the string `    Mod: ` has one
+reference in the image, in `CFrontEnd::Reload`. A screenshot of the original lobby under BlackICE GitHub shows
+`HoI3 v4.02 (JZUY)`, the letters that run's `setup.log` gives, and no mod.
 
 ### A.2 The main menu's buttons
 
