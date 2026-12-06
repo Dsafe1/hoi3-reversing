@@ -298,3 +298,52 @@ reaches it too; `0x1D5C60` and `0x1D5CF0` take the game's Lua names (`CUnitList:
 
 **Not read:** what `GetMinisters`' element 0 holds; luabind's own nil-to-pointer conversion (taken from luabind 0.8's pointer
 converter, not from the bytes).
+
+## 12. A build line's kind, and the order of a country's cores
+
+*Read 2026-12-06 for OpenHOI3, after a sweep of every method Their Finest Hour's and BlackICE's scripts call against what
+OpenHOI3 binds left two that BlackICE's `country/GER.lua` calls and nobody had read: `CConstruction:IsBuilding()` and
+`CCountry:GetCoreProvinces()`. Fragment `construction-kind-core-list.json`. Addresses virtual unless marked rva.*
+
+**A line's kind is three virtuals, one true each.** luabind's pointers for `CConstruction`'s `IsConvoy`, `IsBuilding` and
+`IsMilitary` are `0x9983D0`, `0x9983F0` and `0x8A3120`, each a two-instruction pointer-to-virtual thunk -
+`mov eax,[ecx]; jmp [eax+N]` - for slots 15, 16 and 17 (`VirtualThunkSlot15`, `16`, `17`). The three construction
+classes fill them with the folded predicates (`ReturnTrue` rva `0x692590`, `ReturnFalse` rva `0x192360`):
+
+| slot | Lua | CBuildingConstruction | CConvoyConstruction | CMilitaryConstruction |
+| --- | --- | --- | --- | --- |
+| 15 | `IsConvoy` | false | **true** | false |
+| 16 | `IsBuilding` | **true** | false | false |
+| 17 | `IsMilitary` | false | false | **true** |
+
+So a line is exactly one of the three, by its class. Transports and escorts are both a `CConvoyConstruction`, so both answer
+`IsConvoy`.
+
+**The country's list of cores is kept in the order the cores came.** `CCountry::GetCoreProvinces` (rva `0xC3040`) answers the
+list at `+0xD10` with the iterator policy, so a script walks it in storage order. Its one writer that adds is
+`CCountry::AddCoreProvince` (rva `0xDD450`, ours; country in ESI, the province id on the stack, `ret 4`):
+
+    for each node of +0xD10:  if node.id == id: return
+    node = new { id, prev = last (+0xD14), next = 0 }
+    last = node; count (+0xD18) += 1
+    if the list was empty: first = node  else: old last's next = node
+
+It never sorts. Its one caller is `CProvince::AddCore` (rva `0xA3B80`, at `0x4A3D20`), which every core goes through - the
+history's replay, `CProvince::LoadKey`'s `core` key, `add_core`, the history's add-core change and `ReleaseProvinces`
+(`findRefs.py --callers 0x4A3B80`, five). Two consequences:
+
+- **A core added in play goes last**, whatever the province's number, and one removed (`CProvince::RemoveCore` unlinks it)
+  and added again goes last again.
+- **A load rebuilds the list in the save's order of provinces**, each province's `core` keys in turn as `LoadKey` reads
+  them. The live reading of 2026-11-10 - province-number order on a new game - is the history's replay reaching the
+  provinces in their numbers' order; a core a later pass of that replay adds comes after every core of the passes before.
+  So a game saved and loaded walks its cores in province order even where the same game, played on, would not: the
+  original's own order does not survive a save.
+
+A save writes its provinces in their numbers' order: the top-level blocks of two saves read for this, the 1936.1.1 save
+`Germany1936_01_01_00.hoi3` and a later autosave, run 1 to 14168 ascending without a break. So in practice a loaded game's
+list is in province-number order.
+
+**Not read:** whether anything writes `+0xD10` other than `AddCoreProvince` and `RemoveCore`'s unlink - the 89 code
+references to the displacement `0xD10` were not each opened; and the save writer itself - the order above is read off two
+saves, not off the code that writes them.
