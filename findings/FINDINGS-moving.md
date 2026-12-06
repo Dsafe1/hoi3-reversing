@@ -1114,6 +1114,16 @@ order is set to none at its base.
 
 **Then**: a trespassing unit with a target goes only where that place is held by an `IsFriend(.., 1)` country, its target then zeroed directly; otherwise it is left alone. `MoveUnit(unit, id, 0, safe 1, verySafe 0, 0)`. With no destination and no capital: `CDisbandCommand(unit)` (constructor `0x1D99A0`).
 
+**The trespasser clause exactly** (read again on the listing 2026-12-06, VA `0x898D1E`-`0x898DBE`; `confirmed`). Two slots hold the place: searches (1) and (2) write one, the port search (3) the other, and the acting capital is put in the first only when (3) ran and found nothing. The clause is entered only by a unit with `trespassing` (`CUnit +0x1A8`) set whose `AsArmy()->target` (`CArmy +0x2E8`) is > 0, and asks `countries[place->controller_id]->IsFriend(&unit->owner, 1)` - **the place's holder asked about the unit's owner**, so the country's own ground answers yes by IsFriend's first test:
+
+- a port found: its holder is asked; not a friend, the unit is skipped - the capital is never tried, its slot being empty;
+- no port: the first slot's province is asked, searched or the capital; an empty slot or a no skips the unit;
+- a yes writes `target = 0` directly and falls into the move.
+
+Both skips go to the loop's next unit, not to the disband: **a trespasser holding a target is never disbanded here.**
+
+**And every other unit goes straight to the move** - the two tests above are the only ones in front of it, and `+0x2E8` is read and written nowhere else in the function. So a unit that is no trespasser is sent whatever target it holds and whatever else the AI has it doing: a division the sealift is marching to its plan's embark port (F.7), or one an invasion is gathering, is sent to the recall's place once a day and back the other way at the sealift's or the invasion's next pass. F.10, item 11.
+
 ### F.9 `CEU3AI_AssignLeadersToLeaderlessUnits` (`0x498EF0`) and `AI_LeaderFitForUnit` (`0x499500`)
 
 **Fit** (leader in EAX, unit in EDI, float): 0 unless the leader is real and `MayTakeLeader(unit, leader, onlyFree 0)` holds (`FINDINGS-leaderassign.md` section 6: the exact rank by land level). Otherwise start at **`max_skill` (`CLeader +0x74`) x 100** - `max_skill`, where the start's choice uses `(skill+1)x1000`. Then for each effect of each trait, by kind (`FINDINGS-combatmods.md`'s 0-based enum): **x1.2** for 1 surprise_chance, 3 defence_modifier, 4 offence_modifier, 21 encirclement_bonus, 22 envelopment_bonus; **x1.5** for 9 combined_arms_bonus where `base_ca_bonus > 0`, 10 out_of_supply_modifier where the unit's `supplies != 1000`, 6 winter_attrition where its province shows a weather graphic and its temperature is < -5.000; **x0.5 x (supply + fuel consumption per brigade, without leaders, /1000)** for 2 supply_consumption; **x1.1** for every other kind. A land unit with `army_role 5`: x0.5.
@@ -1132,6 +1142,7 @@ order is set to none at its base.
 8. The recall's second search has no reach test, and a disband happens only when the country has no acting capital.
 9. The leader pass's comparison against the leader in place and its "freed leader" list are dead code; `CUnit +0x2C0` is written and never usefully read.
 10. The leader fit's supply_consumption factor is (supply+fuel per brigade)/2, which *lowers* the fit for most infantry.
+11. The recall and the sealift can send one division two ways turn about, for good. The recall (hour `(id+16)%24`) asks about a target only of a trespasser, and the sealift's boarding step (the agent's own hour) marches every listed division in embark's area to embark; each `MoveUnit` replaces the other's way, and a way that leaves by another province starts its first leg again. Where both first legs are longer than the gap between the two hours the division never leaves its province. **Seen in OpenHOI3, built from this reading, on 2026-12-06** - fourteen American divisions at Stoke for ten weeks, the recall's port Liverpool and the embark port Sunderland, legs of 57 and 107 hours against gaps of 14 and 10 - **and not provoked in the original**: `inferred` for the running game, `confirmed` for each of the two rules.
 
 ### F.11 Not settled
 
