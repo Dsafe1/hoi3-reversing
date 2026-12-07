@@ -249,6 +249,59 @@ Note the cold term's arithmetic is literally `-(threshold + temperature)`, not
 discontinuous at the threshold: at exactly -5 C it already yields `10000/20 = 500` before the
 impact scaling, not zero. That is what the bytes do.
 
+**And a threshold above nought makes the cold a bonus** (a tester's report, 2026-12-07, read off
+the same bytes): `LANDLOWTEMPERATURETHRESHOLD = 5` at 3 C gives `-(5000 + 3000)/20 = -400`, a
+negative penalty, and `BM_WEATHER` at `0x16A9B7` negates the effect onto the attack - so
+`IMPACT = 1.3` is a 52% *better* attack. The bonus runs from minus the threshold up to the
+threshold, largest just under it; the penalty starts only below minus the threshold. The heat
+term carries no temperature at all: `LANDHIGHTEMPERATUREIMPACT` whole at one degree over or at
+twenty.
+
+#### The two terms in the bytes, and where BiceLib patches them
+
+`EDI` holds the temperature (`[w+0x14]`, loaded at `0xB4040`) from there to the end, and the
+rain is already stored in `*out` (`0xB4054`):
+
+```
+0xB404F  a1 c8 ca 70 01        mov eax, [g_LANDLOWTEMPERATURETHRESHOLD]
+0xB4056  3b f8                 cmp edi, eax
+0xB4058  7d 6f                 jge 0xB40C9                 ; not below: no cold term
+0xB405A  03 c7                 add eax, edi                ; threshold + temperature
+0xB405C  6a 00                 push 0
+0xB405E  f7 d8                 neg eax
+0xB4060  99                    cdq
+         ... __allmul by 1000 (0xB4068), __alldiv by 20000 (0xB4076),
+             imul [g_LANDLOWTEMPERATUREIMPACT], __alldiv by 1000,
+             x (1000 - country [+0xDA8] values +0x310), __alldiv by 1000, add esi, store
+0xB40C9  3b 3d cc ca 70 01     cmp edi, [g_LANDHIGHTEMPERATURETHRESHOLD]
+0xB40CF  7e 53                 jle 0xB4124                 ; not above: no heat term
+         ... w+0x2C -> province +0xD4 -> +0xC: the terrain
+0xB40E0  83 79 60 00           cmp dword [ecx+0x60], 0     ; terrain humidity
+0xB40E4  8b 15 94 6f a8 01     mov edx, [g_LANDHIGHTEMPERATUREIMPACT]
+0xB40EA  8b c2                 mov eax, edx
+0xB40EC  7e 34                 jle 0xB4122                 ; dry ground: the define whole
+         ... x (1000 - country values +0x318) / 1000
+0xB4122  01 03                 add [ebx], eax
+```
+
+The `__allmul`/`__alldiv` pair makes the cold's `/20` a 64-bit `x1000 / 20000`, which truncates
+toward zero exactly as `/20` would.
+
+- **`0xB405A`, the cold.** `03 C7 6A 00 F7 D8` -> `2B C7 6A 00 90 90`: `sub` for `add` (the
+  opcode byte) and the `neg` made two nops, so the term is `(threshold - temperature)/20` -
+  nought at the threshold, a twentieth of the impact per degree below it, either side of nought.
+  `BiceLib.BytePatches.fixLandColdFromThreshold()` (`Patches.cpp`).
+- **`0xB40E4`, the heat.** The six-byte load is the hook site: a stub that keeps every register
+  but `EDX` **and the flags** - the `jle` at `0xB40EC` still reads the humidity test from
+  `0xB40E0`, and neither `mov` touches them - puts `(temperature - threshold) x 1000 / 20000 x
+  impact / 1000` in `EDX` and resumes at `0xB40EA`, which both the dry and the humid path take it
+  from. `BiceLib.ComplexPatches.fixLandHeatByDegrees()` (`Hooks/LandHeatByDegrees.hpp`).
+
+Both are inside the function, so every caller follows them. Movement (`MovementEffect`,
+`0xB4230`) reads the same low threshold only as a test and is not touched. OpenHOI3 gives the
+same two changes as the enhanced fixes `land_cold_from_threshold` and `land_heat_by_degrees`.
+**Not seen in a running game**: built and deployed, not yet copied into the install.
+
 Two things worth pulling out.
 
 **`WINTER_EFFECTS` and `JUNGLE_EFFECTS` are country modifiers 0x62 and 0x63**, reached as
