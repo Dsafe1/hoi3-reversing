@@ -200,6 +200,53 @@ friend's, a tenth; on an enemy's ground or a neutral's, the whole; a province's 
 whole infrastructure give 1.000, which at a brigade of 3.0 is 0.001 a day; the infrastructure term grows as infrastructure
 falls, to 0.990 more at the floor.
 
+### At sea, and on ground nobody owns: nothing, by the null country (2026-12-07)
+
+Read for OpenHOI3, which had troops aboard a fleet losing a sixth of their men a day in BlackICE's North Pacific
+(`map/terrain.txt`, `north_pacific = { attrition = 500 }`) - which the maintainer says the original does not do. It does
+not, and the reason is in the friend test, not in `ApplyAttrition`:
+
+    owner = countries[province->owner id (+0x330)]             0x4A0ADB..0x4A0AEB, no test of the id
+    if owner->IsFriend(&the brigade's owner, true):            0x4A0AF7
+        sum = IsFrontProvince(false) ? sum / 10 : 0
+
+**A province nobody owns holds owner id 0**, so the country asked is `countries[0]`, the null country. `CCountry::IsFriend`'s
+second arm (`0x4EF7F9`-`0x4EF80F`) answers true where the *other* country's overlord id (`+0xF3C`) equals the asking
+country's own id (`+0xCA8`) - and a country with no overlord holds 0 there, the null country's id. So **the null country
+is a friend of every country with no overlord** (found for the supply pass, `FINDINGS-supplypass.md` section 4, where a
+save measures it), and `CProvince::IsFrontProvince` answers false at once for a province whose owner id is 0. The sum is
+set to nought:
+
+- **a land brigade of a country with no overlord takes no attrition in any province nobody owns** - every sea, so every
+  passenger of such a country, whatever the sea's terrain, weather or infrastructure term come to;
+- **a puppet's brigade takes the whole sum there**: its overlord id is somebody's, no arm of `IsFriend` holds for the
+  null country and it, and the sum stands - the province's modifier, 0.990 for the infrastructure a sea has none of, the
+  weather, and the terrain's own attrition where above 0. In BlackICE's North Pacific that is over 500, a sixth of a
+  brigade's full strength a day.
+
+`confirmed` for the arithmetic, each instruction above read on the listing (`scripts/disasm.py 0x4A0990`, `0x4EF7C0`,
+`0x5C7530`). "A sea's owner id is 0" is not read off a sea province: the routine indexes the countries by it with no
+test and is reached every day for every passenger (`ApplyAttrition` has no test of being carried, below), so the id is
+one that names a country, and `IsFrontProvince`'s own first test treats 0 as "nobody owns it".
+
+**Measured by a save, the same day.** The base game's `Germany1936_01_07_22.hoi3` and `_01_08_02.hoi3`, four hours
+apart across a midnight, have France's Division de Tonkin aboard a fleet at sea: its three brigades, 30 at full
+strength, go 29.984 to 29.982 - troop rotation's 0.002 and nothing else. A sea's whole figure, 0.990 for the
+infrastructure alone, would take `(990 x 10 / 1000) x 30000 / 1000 x 1000 / 30000` = 0.009 more, and OpenHOI3's
+`SaveCheck load` over that pair, which until then took a province with no owner for no friend's, gave exactly that -
+29.973 against the save's 29.982 on each of the three - and gives the save's with the null country's answer put in,
+3,974 of 4,072 brigades the save's where 3,971 were. It also agrees with the maintainer's play of BlackICE, where
+divisions cross the North Pacific whole. **The puppet arm is the reading alone** - nobody has watched a puppet's
+division aboard. What would show that arm wrong: a puppet's passenger keeping its strength across a midnight at sea
+in a game where the sea's figure makes a loss a thousandth can show.
+
+**`ApplyAttrition` itself has no test of the unit being carried** (`CArmy +0x300`): its two gates are the battle count
+(`+0x11C` above 0, `0x5C7557`) and slot 15, IsLand (`0x5C756C`), and the province it asks about is the unit's own
+(`+0x130`), which for a passenger is the sea its fleet is in. `FINDINGS-transport.md` A.4 took that, rightly, for
+"attrition is asked for a passenger" and, wrongly, for "a passenger suffers the sea's attrition": the answer it is given
+is nought. The unit panel's `unitattrition` therefore reads 0% aboard, and its tooltip (`BuildAttritionTooltip`, the same
+friend test first) `IN_FRIENDLY_FOR_ATT` alone.
+
 ## What an overloaded fleet does to its cargo
 
 `CheckTransportOverload` (`0x1CFBD0`), the last thing `CUnit::UpdateDaily` does and only

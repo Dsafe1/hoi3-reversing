@@ -153,9 +153,13 @@ moving. A passenger that is going nowhere fights no one and is fought by no one 
 
 **Daily.** No digging in (`UpdateDaily`). Troop rotation still drains strength (29.984 to 29.982 across a midnight in
 the saves). It draws supplies through the carrier's base province (`FINDINGS-supplypass.md` section 4) and burns no
-fuel, because it is not moving. Attrition applies by the province's own `attrition` modifier: `ApplyAttrition` has no
-`+0x300` test (the negative from the same slot-9 `+0x300` scan that does find `UpdateDaily`'s test). Not reinforced
-(`CSubUnit::CanReinforce`).
+fuel, because it is not moving. **Attrition is asked for a passenger and answers nought at sea** (corrected 2026-12-07;
+this said "attrition applies by the province's own `attrition` modifier" until then): `ApplyAttrition` has no `+0x300`
+test (the negative from the same slot-9 `+0x300` scan that does find `UpdateDaily`'s test), so the routine runs for it -
+but `GetProvinceAttrition` asks the province's owner whether the brigade's country is a friend, a sea's owner is the
+null country, and the null country is a friend of every country with no overlord, which away from a front sets the
+figure to nought. A puppet's passenger is no friend of it and takes the sea's whole figure (`inferred`, the reading
+alone). `FINDINGS-manpower.md`, Attrition, *At sea*. Not reinforced (`CSubUnit::CanReinforce`).
 
 **Intelligence.** The passenger counts like any unit in the province: 2 at sea, 9 in port.
 
