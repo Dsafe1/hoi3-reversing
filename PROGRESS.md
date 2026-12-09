@@ -1226,7 +1226,7 @@ One class per effect, trigger, command and decision the event scripts can use. E
 | `CVariableTrigger` | `CTrigger` | 0x60 | 2 | 2/2 | 3 |  | 12,815 | placed |  |
 | `CVassalChange` | `CDiplomaticHistoryEntry` |  |  |  |  |  |  | RTTI |  |
 | `CVassalOfTrigger` | `CTagTrigger` | 0x48 |  | 2/153 | 3 |  | 481 | RTTI |  |
-| `CWarEffect` | `CEffect` | 0x4C | 3 | 5/7 | 3 |  | 168 | placed |  |
+| `CWarEffect` | `CEffect` | 0x4C | 3 | 5/7 | 4 |  | 168 | placed |  |
 | `CWarGoalEffect` | `CEffect` | 0x54 | 2 | 3/4 | 4 |  | 26 | placed |  |
 | `CWarWithTrigger` | `CTagTrigger` | 0x48 |  | 2/153 | 3 |  | 2,895 | RTTI |  |
 | `CWarexhaustionEffect` | `CValueEffect` |  |  | 3/91 | 2 |  | 36 | RTTI |  |

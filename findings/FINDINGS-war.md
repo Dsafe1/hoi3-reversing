@@ -136,7 +136,10 @@ faction; gives every call `CallAllies` makes `value` 1; and is **required** by `
 (`0xA2A58B`). So the screen's Call to Arms row exists only in limited wars, a full war having called the
 allies already. `LIMITED_WARDESC` reads "A limited war won't force your allies to also declare war."
 The history's wars are `limited=no`; in the BlackICE saves all 274 wars made in play are
-`limited=yes`, and who declares them limited was not read.
+`limited=yes`, and who declares them limited was not read. *Answered for the script 2026-12-09
+(`FINDINGS-effectrun.md` 2.4.1): the `war` effect's constructor sets `limited` to yes, so a `war`
+without `limited = no` declares a limited war. The AI declares one where it prepared the war so or
+its faction has the rule `limited_war` (`FINDINGS-foreignminister.md`).*
 
 ### A.6 The name
 

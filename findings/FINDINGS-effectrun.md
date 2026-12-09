@@ -372,12 +372,54 @@ invisible. Revised. `casus_belli = TAG` gives **the scope** a casus belli on TAG
 3. The attacker's goals get actor the scope and recipient TAG, the defender's the other way.
 4. A `CDeclareWarAction` is built on the stack (`0x611F90`) - actor the scope, recipient TAG, type 0,
    dated now, **`value = !limited`** - and the first attacker goal copied into its own `CWarGoal`.
+   **`limited` is yes unless the script writes `limited = no`** (2.4.1).
 5. `CDeclareWarAction::Apply` runs (recorded: influence, threat, the calls to allies, faction joins).
 6. If the pair now has a war, `AddToWar` for the other attacker goals and all the defender's.
 
 **`call_ally` (`+0x48`) is written by `LoadKey` and read by nothing**: slots 4, 9 and 11 searched,
 with `+0x49` (`limited`) read at VA `0x9BC869` as the control. A war on itself is not refused -
 `IsEnemyTag` answers false for one country - and what `Apply` then does is not established.
+
+#### 2.4.1 A `war` effect is a limited war unless it says `limited = no`
+
+Added 2026-12-09, asked from OpenHOI3, where a `war` with no `limited` key was a full war and so
+brought the declarer's whole faction in: Italy at war with Poland at once, Japan with the Allies and
+the Soviets.
+
+**The constructor, `CWarEffect::CWarEffect` (VA `0x9BC360`, rva `0x5BC360`)**, the object in EAX and
+a bare `ret`, has one caller, the effect factory's case at VA `0x99A302` (`new(0x4C)`, the call at
+`0x99A310`, then the factory's common tail). It zeroes the `CEffect` base, writes `+4 = 0x18D` and the
+vftable `0x15F5844`, sets the target to `---` (`+0x20`) with id 0 (`+0x24`), empties both goal vectors
+(`+0x28`..`+0x30`, `+0x38`..`+0x40`), clears `use_this`/`use_from` with one word store at `+0x1C`,
+and:
+
+    0x9BC3A3  mov word ptr [eax+0x48], 0x100     ; call_ally (+0x48) = 0, limited (+0x49) = 1
+
+`LoadKey` writes `+0x49` only for the key `limited` (token `0x6C3`: `add ebx,0x49` at `0x9BC4DD`,
+`ParseBool` at `0x9BC4E1`), and `ParseBool` writes only on `yes` or `no`, reporting any other text and
+leaving the byte alone. `Execute` makes the declaration's `value` of it with
+`cmp byte [edi+0x49],0; sete cl` (`0x9BC869`). So:
+
+| the script writes | `+0x49` | the declaration | the war |
+| --- | --- | --- | --- |
+| nothing | 1 | `value` 0 | **limited** |
+| `limited = yes` | 1 | `value` 0 | limited |
+| `limited = no` | 0 | `value` 1 | full |
+| `limited = ` anything else | 1, reported | `value` 0 | limited |
+
+What a limited war leaves out is `FINDINGS-war.md` A.5: the declarer's faction does not join
+(`BringInFactions` skips the attacking side) and the declarer's allies are not called; the defending
+side comes in as in any war; and a limited declaration that widens a war already there leaves that
+war's flag as it was. **No `war` effect in Their Finest Hour's events or decisions writes `limited`**,
+so every war they declare is limited.
+
+The original's own saves agree. In `Germany1941_06_23_02.hoi3`, a base-game save, "World War II" and
+the "Sino-Japanese War" are both `limited=yes`, and Japan is on no side of the first - not at war
+with the Allies or the Soviets in June 1941. (The BlackICE saves' 274 `limited=yes` wars, A.5, are
+the same fact.) How each Axis member in that war came to be in it is not read off one save.
+
+The field record had the byte and the key; nobody had read the constructor, so the default was
+recorded nowhere.
 
 ### 2.5 Child effects, and `add_wargoal`'s class
 
