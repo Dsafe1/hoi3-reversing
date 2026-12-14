@@ -133,6 +133,41 @@ the lower; the observers the constructor binds `CScrollbar_LessPressed` and `CSc
 the question below; the second - that with it set the press handler bound beside `+0x14C` adds - still turns on which
 button that observer belongs to.
 
+## 5. Where the track and the knob stand (read 2026-12-14)
+
+Asked by OpenHOI3, whose multi-unit slider showed a line of the map between its top arrow and the track: both of the
+base game's arrow pictures, `scrollbar_upbutton` and `scrollbar_downbutton`, have a wholly transparent last row of their
+16, and at the top of a bar that runs up and down that row faces the track. Was the original's track or knob laid over
+it?
+
+**No.** `CScrollbar_SetSize` (`0xA9EDB0`, the scrollbar in EAX, the size a pair of shorts, `ret 4`) lays the four parts
+out in the bar's own coordinates, a half of -1 keeping the old size and a negative one made 40. `confirmed`:
+
+    up and down:   +0x1A0 button  at (0, 0)
+                   +0x14C button  at (0, height - the +0x1A0 button's height)
+                   track (+0x148) at (0, the +0x1A0 button's height),
+                                  width x (height - twice the +0x1A0 button's height),
+                                  moved across by half the button's width less half the bar's
+    across:        +0x14C button  at (0, 0)
+                   +0x1A0 button  at (width - its width, 0)
+                   track          at (the +0x1A0 button's width, 0), (width - twice that) x height
+
+and `CScrollbar_PlaceKnob` (`0xAA0620`, the scrollbar in ESI, the point as two floats, `ret 8`) puts the knob, up and
+down, at **the +0x1A0 button's y + its height + the point's y**, where `CScrollbar_ValueToPoint` (section 4) gives
+y = L x (value - least) / (most - least). So:
+
+- **the track and the knob start at the foot of the upper button's whole box.** Nothing is laid under a transparent row
+  of the button's picture; whether the original's drawing of a sprite fills it some other way (its filtering, a half-pixel
+  offset) is not something these routines can say.
+- **The least value is at the top of a bar that runs up and down** - the knob at the upper button's foot at the least
+  value. A list's first row is its value's least, so the original's list and its knob agree; which end button is the
+  file's `leftbutton` is still the open question of section 4.
+
+The across arm is read the same way and not checked in play. With `+0x384` set the knob's point is worked out from two
+ints at `+0x6C`'s `+0x6B9BC`/`+0x6B9C0` and the `+0x14C` button, not read; nor is `0xAA07C0`, called at the end of
+`CScrollbar_SetSize`. Six functions call `CScrollbar_SetSize` - `CInGameIdler_LayoutUnitRows` for `multiunit_slider`, at
+a width of -1, and the list box's resize among them.
+
 ## Kept as read, though they look odd
 
 1. **A repeat that grows without end** - each frame counts the whole time held - and a branch for a
