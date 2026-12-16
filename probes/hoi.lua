@@ -112,9 +112,10 @@ end
 function hoiView(i) return readInteger(readInteger(hoiFE + 0x750) + i * 4) end
 function hoiCurrentView() return readInteger(hoiFE + 0x760) end
 
+-- The whole 4 GB: the game is large address aware, and under BlackICE the lobby and its rows lie above 2 GB.
 local function scanBytes(s)
   local ms = createMemScan()
-  ms.firstScan(soExactValue, vtByteArray, nil, s, nil, '0', '7FFFFFFF', '', fsmNotAligned, '1', true, false, false, false)
+  ms.firstScan(soExactValue, vtByteArray, nil, s, nil, '0', 'FFFFFFFF', '', fsmNotAligned, '1', true, false, false, false)
   ms.waitTillDone()
   local fl = createFoundList(ms); fl.initialize()
   local out = {}
@@ -130,15 +131,18 @@ local function cstring(a)
   return readString(a, len)
 end
 
--- The lobby's rows, by file name. Rows are found by the table their OnClicked sits in.
+-- The lobby's rows, by file name. Rows are found by the table their OnClicked sits in: the table is in the image, the rows
+-- are not. The image's range is asked of the module, as the exe is rebased and may reach past any fixed address.
 function hoiListSaves()
   local onClicked = b + 0x304560
+  local imageEnd = b + getModuleSize('hoi3_tfh.exe')
   local pat = function(v) return string.format('%02X %02X %02X %02X', v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >> 24) & 255) end
   local table_
-  for _, a in ipairs(scanBytes(pat(onClicked))) do if a < 0x2000000 then table_ = a - 0x10 end end
+  for _, a in ipairs(scanBytes(pat(onClicked))) do if a >= b and a < imageEnd then table_ = a - 0x10 end end
   hoiRows = {}
+  if not table_ then return hoiRows end
   for _, r in ipairs(scanBytes(pat(table_))) do
-    if r > 0x2000000 and getRTTIClassName(r) == 'CSavegameItem' then hoiRows[cstring(r + 0x28)] = r end
+    if (r < b or r >= imageEnd) and getRTTIClassName(r) == 'CSavegameItem' then hoiRows[cstring(r + 0x28)] = r end
   end
   return hoiRows
 end
@@ -163,7 +167,10 @@ function hoiLoadSave(name)
   hoiFindFrontEnd()
   if hoiCurrentView() ~= 3 then hoiCall(b + 0x2FCA40, hoiView(0)); pump(600) end
   hoiCall(b + 0x3154B0, hoiView(3)); pump(600)
+  -- The list is looked for again while it fills, and the buttons are not pressed a second time, which breaks the lobby.
+  local asked = getTickCount()
   hoiListSaves()
+  while not hoiRows[name] and getTickCount() - asked < 20000 do pump(1000); hoiListSaves() end
   local row = hoiRows[name]
   if not row then return 'no row ' .. name end
   hoiCall(b + 0x304560, row)
