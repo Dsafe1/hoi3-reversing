@@ -341,11 +341,20 @@ Hides `tech_categories`, shows `tech_details`, and for the technology chosen:
 
 - **`photo`**: the file `<base>/pictures/tech/<key>.tga`; if it exists, a sprite from the
   `GFX_no_tech_image` definition with that texture. `0x81D575`..`0x81D808`.
-- **`name`** = name + `' ('` + `level + 1` + `')'`; a technology that is not `multi`
+- **`name`** = `GetTechnologyLevelName` (`0x5019E0`) for the played country: the text of the
+  key `<TAG>_<technology key>_<level>` if there is one, else of `<technology key>_<level>`,
+  else the name (with `': '` and the level for a `multi` one). That is where a model's name
+  comes from. The level handed over is `level + 1` for a `multi` technology (`0x81DB74`) and
+  **the country's `level` itself for one that is not** (`dec edi` at `0x81D98B`), so 0 before
+  it is had and 1 after. The separator is `'_'` (the byte at `0x15C1814`).
+- **`name_expl`** = name + `' ('` + `level + 1` + `')'`; a technology that is not `multi`
   always reads `' (1)'`.
-- **`name_expl`** = `0x5019E0`: the text of the key `<TAG>_<technology key>_<level>` if
-  there is one, else of `<technology key>_<level>`, else the name (with `': '` and the
-  level for a `multi` one). That is where a model's name comes from.
+- **Those two were written here the other way round until 2026-12-16**, when the maintainer
+  set the rewrite's panel beside the original's. The bytes, in both arms of the test of
+  `additional_offset` at `0x81D969`: the string `'name'` is pushed at `0x81D964`, before the
+  test, and the element found by it takes what `0x5019E0` gave (`0x81D997`..`0x81D9CF`,
+  `0x81DB8D`..`0x81DBD1`); `'name_expl'` is pushed at `0x81DACE` and `0x81DE08`, after the
+  joined `' (1)'` or `' ('`, number and `')'`, and takes that.
 - `input_box`, `difficulty` and `year` as on a tree entry. **`icon_finish_type` is not**:
   here the sprite is `'icon_'` + the category's key with **no `'_small'`** - one
   `operator+` after the `'icon_'` pushed at `0x81DEBD`, and `'_small'` is not among the
