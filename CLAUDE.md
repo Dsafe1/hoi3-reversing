@@ -313,5 +313,11 @@ algorithmically dense functions, not producing the rewrite.
 - Scripts go in the scratchpad, written with the `Write` tool. Bash heredocs here mangle
   apostrophes and collapse `\x00`-style escapes into real bytes; both have corrupted a file, and
   one of them corrupted a `\Users` path during the split itself.
+- **No date in what you write, unless the point does not make sense without one** (the
+  maintainer's word): not in a findings file, a document, a comment in the record or this file.
+  A rule or a decision stands without the day it was made, and "the maintainer's word" needs no
+  day after it. A date stays where the form asks for one - `taken` in `ghidra/census.json` -
+  and where the reader has to know when: a count that holds as of a day, which of two readings
+  is the later.
 - **Only valid for this build of `hoi3_tfh.exe`.** Every offset, address and vftable index is
   build-specific.
