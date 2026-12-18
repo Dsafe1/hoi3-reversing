@@ -191,18 +191,47 @@ f = 1 + (max_skill - skill)^2 / 5                     ; alldiv by 0x28000 (5<<15
 if (skill >= max_skill) f /= 3                        ; alldiv by 0x18000 (3<<15)
 f *= RANK_FACTOR[rank]                                ; all five slots are 1.0
 current_experience (+0x78, 64-bit) += f * amount
-if (current_experience >= (SKILL_THRESHOLDS[skill] << 15))  skill = skill + 1
+if (current_experience > (SKILL_THRESHOLDS[skill] << 15))  skill = skill + 1
 ```
+
+The last comparison is **strict** - `jae` past the increment on threshold against experience,
+`0x581DE8` - and so is the loop's in `PostLoad` below (`0x580035`). Both read `>=` here until
+2026-12-18; a leader exactly on a threshold has not yet risen.
 
 `RANK_FACTOR` and `SKILL_THRESHOLDS` are already fully documented in `CLeader.hpp` and
 `CLASSES.md`. I re-derived both and confirm them, including that the `skill >= 12` guard
 never fires because `SKILL_THRESHOLDS[10] == 100000000` is unreachable.
 
 **The cap is the table, and `max_skill` is not a cap at all.** `max_skill` only sets the
-learning speed: far below it a leader learns up to `1 + 25/5 == 6x` faster, and **at or past
-it** he learns at a third of the rate. `skill` can and does pass `max_skill` - which is
-exactly why `activateLeaderListShowMaxSkill` is useful, and consistent with the 1117 live
-leaders `CLeader.hpp` records above their starting skill.
+learning speed: far below it a leader learns up to `1 + 25/5 == 6x` faster, and **at it** he
+learns at a third of the rate. Past it the squared term grows again, since the difference is
+squared whatever its sign: `1/3` at it, `0.4` one above, `0.6` two above. `confirmed`
+
+**`skill` can pass `max_skill`; that it does has not been observed.** Corrected 2026-12-18:
+this said "can and does", and the only support offered was the 1117 live leaders
+`CLeader.hpp` records above their *starting* skill, which says nothing about `max_skill`.
+
+- *Can*, `confirmed` off the bytes, re-read 2026-12-18: the level-up at the end of
+  `AddExperience` compares `current_experience` with the table and nothing else, and
+  `CLeader::PostLoad` below has no read of `+0x74` either. Those are the two functions that
+  raise `skill`; **every writer of `+0x70` in the image was not enumerated**, so a clamp
+  somewhere else is not excluded by this.
+- *Does*, not observed. Eight saves from the maintainer's save folders, taken to be the
+  original's, were set beside the leader files on 2026-12-18 - five of the base game, the
+  latest of 1941-07, and three of BlackICE, the latest of 1938-07 - and **no leader in any is
+  above his `max_skill`**. The largest, a base game of
+  1941-07-16: 7006 leaders, 561 risen above their file's skill, 36 exactly at `max_skill`,
+  none above. Positive control: those 36 do go on accruing - the furthest is 15.2% of the way
+  to his next level - so the third-rate gain at `max_skill` is seen, and the step past it is
+  not.
+- Which is what the rates predict that early, so it decides nothing. That leader, `max_skill`
+  3, needs about 12000 points of raw gain for the level past it against about 1667 for the
+  one before (a threshold twice as far off at under a third of the rate). A late-war save,
+  or a hook on the level-up, would settle it.
+
+The original's own tooltip writes `LEADER_SKILL_AT_MAX` ("Max") beside the skill where
+`skill >= max_skill` (`FINDINGS-unitpaneltooltips.md`), which is why it reads as a cap in
+play.
 
 ### Skill on load: `CLeader::PostLoad` (`0x17FF60`, VA `0x57FF60`, slot 5)
 
@@ -217,7 +246,7 @@ if (skill >= 12) return
 if (current_experience == 0)
     current_experience = (starting_experience << 30) / 0x1F40000    ; +0xCC, whole points
 s = skill
-while (s < 12 && current_experience >= (SKILL_THRESHOLDS[s] << 15))  s++
+while (s < 12 && current_experience > (SKILL_THRESHOLDS[s] << 15))  s++
 skill = s                                   ; clamped at >= 0
 ```
 
