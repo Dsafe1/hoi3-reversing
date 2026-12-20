@@ -696,7 +696,8 @@ which `CEU3Application::LoadEverything` hands to `CEU3Graphics::CEU3Graphics` (V
 ### C.7 Not established
 
 - The caller of CSettings slot 6.
-- What `simple` and `categories` mean.
+- ~~What `simple` and `categories` mean.~~ `simple` is which front-end panel comes up first
+  (`FINDINGS-frontend.md`, section A.1); `categories` is the message log's filters as a game is entered (C.8).
 - Which settings.txt is read at start under a mod.
 - Whether dragging a slider gives fractional values.
 - ~~What CInternationalizedText::Render does with the language dword (the suspect "text colours").~~ The tables are read
@@ -706,3 +707,57 @@ which `CEU3Application::LoadEverything` hands to `CEU3Graphics::CEU3Graphics` (V
 
 Trap 2 pairs found: `0x6F6AAF`/`0x6F6AB0` (InitGameTab's `ret`, then InitAudioTab with no padding) and
 `0x649D7F`/`0x649D80`.
+
+### C.8 `categories`: the message log's filters as a game is entered, and never written back
+
+Read statically for the question whether the state of the message log survives leaving the game. **It does not, in
+any part**; what the file holds is where the filters *start*.
+
+**The key holds six numbers, one for each message category** in the categories' order - combat, diplomacy, units,
+provinces, events, others (`FINDINGS-messageshow.md`, section 7). **1 is a category shown; 0 is one hidden, its box
+ticked.**
+
+- **Read into six slots that are already there.** `CSettings::LoadKey` hands the key to `ParseIntsInPlace` (VA
+  `0x44B450`, `ret 8`: the parse context, the vector), which writes each number it reads into the vector's next slot
+  **only while the index is under the vector's own size** and adds none. The constructor made six noughts, so the
+  file's first six numbers land, a seventh is read and dropped, and **a slot the file does not reach stays 0**.
+- **Applied in `CInGameIdler::Enter`**, VA `0x660E92`-`0x661539`: the settings' vector is copied over the screen's own
+  `message_log_filter` (`+0x6B8`; std::vector_assign, the screen's in EAX), which is made six long where it is shorter;
+  then for each category in turn its box - `messagecat_combat`, `_diplomacy`, `_units`, `_provinces`, `_events`,
+  `_others` of `messagelog_window` - is found and set: **number 0, the box's `+0x60` and `+0x100` both 1** (ticked);
+  **any other number, both 0** (clear) - that second write is skipped where the box's byte `+0xD8` is set and its
+  byte `+0x136` clear, two fields not read. Last, `CInGameIdler::RebuildMessageLog` with the filter.
+- **Kept in step each frame** by `CInGameIdler_PollMessageLogFilter` (VA `0x654930`, the screen in ESI, bare `ret`;
+  its one caller is `CInGameIdler::Update`, VA `0x6568BE`). For each category: the box ticked (`+0x60` is 1) and the
+  number 1, the number becomes 0; the box clear and the number 0, it becomes 1; anything else, nothing. Where any
+  number changed, RebuildMessageLog.
+- **The log tests for exactly 1**: a new message is given rows where `filter[category] == 1` (VA `0x64A7BE`, in
+  CInGameIdler slot 36) and a rebuild takes a message on the same test (VA `0x64C7B6`). So **a number that is neither 0
+  nor 1 hides its category with the box clear, and no click brings it back**: ticked, the poll wants a 1 to change;
+  cleared, it wants a 0. *Looks wrong.*
+
+**Nothing writes the boxes back.** The settings' vector (`+0x178`) has five users in the image: the constructor, the
+destructor's teardown of the members (VA `0x45FDF0`, the settings in EAX), `CSettings::LoadKey`,
+`CSettings::SaveContents`, and Enter's copy *out* of it. The search: every instruction in `.text` using the
+displacement 0x178 off a register other than ESP and EBP (194 of them), each looked at for a fetch of the settings up
+to 0x140 bytes before it - a call of GetGameSettings, the absolute address of g_GameSettings, or the bytes of a
+`+0xEC`, through which the application holds them. The control is `use_legacy_camera` (`+0x188`), for which the same
+search finds the game options' two writes (VA `0x6F84EC`, `0x6F84F5`) and the camera's reads. Beside the five users,
+six hits for 0x178 named a call or the global and were none of the settings' - VA `0x70CA27`, `0x70CEB3`, `0x723970`,
+`0x76D05B`, `0x83132A` and `0x831470`, each on an object of another class - and of the 37 that had a `+0xEC` before
+them one was a load (VA `0x737FA7`), its 0x178 a store into that same object. And the screen's own vector (`+0x6B8`)
+is used by the constructor, the destructor, the poll, Enter, and the log's test alone. `likely`: a search by
+displacement cannot see a pointer carried across a call.
+
+**So the file's numbers come from the file.** `settings.txt` is written whole each time a game is left
+(`CInGameIdler::~CInGameIdler`, C.4), `categories` among it - with the six numbers it was read with. **The
+`settings.txt` shipped beside the executable says `1 1 1 1 1 1`**, which is what a player's own file then carries for
+good; the constructor's six noughts are what a game with no file at all on its search path would have - **every
+category hidden**.
+
+**And the log itself is always open as a game is entered**: `message_log_open` (`+0x1D8A`) is 0 from the constructor
+and written by `CInGameIdler::ToggleMessageLog` alone, which Enter calls once (VA `0x6602E7`) after hiding the
+window; nothing keeps it.
+
+*For a reader of the mechanic*: [exe] the meaning of the six numbers, that the boxes are not kept and that the log
+opens; [settings] the six numbers, by hand; [gui] the boxes' names and the window's.

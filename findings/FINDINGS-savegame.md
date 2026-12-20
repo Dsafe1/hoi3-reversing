@@ -452,7 +452,7 @@ From `CGameState::SaveContents`, rva `0x27E6F0`, slot 2 of CGameState and CCurre
     [+0xC74].
 21. `allied_objectives`: triples (province, q, country index) out of +0xB9C; absent when empty.
 22. `selectionGroups`: one per country index with any non-empty group among its ten at +0xD40 + index x 0xA0, written
-    through a throwaway CSelectionGroupWriter (vftable VA `0x15CF694`).
+    through a throwaway CSelectionGroupWriter (vftable VA `0x15CF694`). The block and its loader are in B.6.
 23. `strategic_warfare={ player=.. count=N ... }`: GameStrategicWarfare_SaveContents on [+0xD68].
 24. `battle_plan={...}`: one per plan, **only while the in-game screen's +0x1DE8 is set**, per country.
 
@@ -589,14 +589,91 @@ value the original reads and then throws away is a technology's third figure, th
 
 - The class at CGameState +0xD68, and what its strategic_warfare entries are.
 - The order of CUndeclaredWar's three loops.
-- CRebelFaction's and selectionGroups' key order: no save of the maintainer's has them.
+- CRebelFaction's ~~and selectionGroups'~~ key order: no save of the maintainer's has them. The selection groups' is
+  read off the writer (B.6); no save has been set beside it.
 - The second `type=` inside a combat history entry in the Ireland 1938 save; read 0x33FE0's trailing word token first.
 - Which setting each number of `setgameplayoptions` is.
 - Whether a victory condition's date is the date it was met.
 - The keys inside non-empty country strategic_warfare lists.
-- Frontier, not named: 0x33FE0, 0x28DC70, 0x626F0, 0x10FD70 (the five-decimal list writer, used for `distribution` and
-  `leadership`), 0x10FEE0 (the word-pair list writer), 0xC8050, 0xA810, 0x130B60, 0x28A650, 0x4D6E0 (the flag tree
-  walk), 0x69D630, 0x69D930, and the 'CONNECTED' handler at VA `0x708190`.
+- Frontier, not named: 0x33FE0, ~~0x28DC70~~ (SaveWriteNamedIdList, B.6), 0x626F0, 0x10FD70 (the five-decimal list
+  writer, used for `distribution` and `leadership`), 0x10FEE0 (the word-pair list writer), 0xC8050, 0xA810, 0x130B60,
+  0x28A650, 0x4D6E0 (the flag tree walk), 0x69D630, 0x69D930, and the 'CONNECTED' handler at VA `0x708190`.
+
+### B.6 The selection groups' block: written and read
+
+Read statically, whole, for the question why a player's Ctrl-and-digit groups should survive a save. **No save of the
+maintainer's holds the key**, so the text below is the writer's as read and has not been set beside a file.
+
+**Written** by `CSelectionGroupWriter::SaveContents` (VA `0x68D180`, to the `ret 4` at `0x68D2A2`), once for each
+country that has a unit in any of its ten groups, in the countries' order (B.2, item 22):
+
+1. `tag` (token 0x3BB) and the country's tag quoted (SaveWriteKey, SaveWriteString on the string at the writer's
+   `+0xC`);
+2. for each group nought to nine, its number made text with `_itoa` and handed with the group's list (the writer's
+   `+8`, 0x10 bytes a group) to `SaveWriteNamedIdList` (VA `0x68DC70`).
+
+`SaveWriteNamedIdList` (list in EAX, writer in ECX, the name on the stack, `ret 4`) **writes nothing for an empty list**
+(its count, `+8`, nought). Otherwise: the indent, the name as a word (`%s`), `=`, SaveBeginBlock; then **SaveWriteIdPair
+for every node** (next at node `+0xC`) **with no key before it**; then the close - depth down, the indent, `}`, a
+newline. SaveBeginBlock opens with a newline of its own (VA `0xA79750`: token 0x10, the indent, `{`, token 0x10), so
+after a key it ends the key's line and **with no key it leaves an empty line**. Hence, for Italy with one unit of the
+history's in group nought and two units in group three (tabs shown as four spaces):
+
+    selectionGroups=
+    {
+        tag="ITA"
+        0=
+        {
+
+            {
+                id=12
+                type=41
+            }
+        }
+        3=
+        {
+
+            {
+                id=7
+                type=41
+            }
+
+            {
+                id=2
+                type=4713
+            }
+        }
+    }
+
+A unit that has since died or changed hands is still in its list - the recall passes over it
+(`FINDINGS-selection.md`, section A) - so its pair is written too.
+
+**Read** by the `selectionGroups` arm of `CGameState::LoadKey` (VA `0x6809ED`-`0x680A7C`): it builds **ten empty
+lists on the stack** (VA `0x67CAB0`, the array's constructor) and a tag whose id is nought, makes a
+`CSelectionGroupReader` over the two (vftable VA `0x15CF6B0`: the lists at `+8`, the tag's address at `+0xC`), runs
+`CPersistent::Load` on it, and then **copies all ten lists over the country's ten** at
+`[state +0xD40] + tag id x 0xA0` (`SelectionGroups_Assign`, VA `0x680DA0`: each of the ten emptied and given a copy
+of the read one's nodes). So:
+
+- **a block is the whole of its country's groups**: a group it does not name is emptied, and a second block for one
+  country replaces the first;
+- **a block with no `tag`, or a tag no country has, lands on the country whose id is nought** - the null country -
+  since `CCountryDataBase::GetTag` answers `---` with id 0 for a string it does not know.
+
+`CSelectionGroupReader::LoadKey` (VA `0x68CFA0`, `ret 8`) has two arms. `tag` reads a string and looks the tag up.
+**Any other key** is taken as text (`parse +0x24`), turned to a number with `atoi` and back with `_itoa`, and where
+the two texts are equal - a plain whole number, `3` and not `03` - `ParseIdList` (VA `0x5EC420`) reads its block into
+the list at `lists + number x 0x10`; a key that fails the round trip goes to ReportUnknownKey. **The number is not held
+to nought to nine**: `10` or `-1` passes the round trip and the list written is past, or before, the ten on the stack.
+*Looks wrong*: a hand-edited save can write over the loader's own frame.
+
+`ParseIdList` (`ret 8`: the parse context, the list) reads until the closing brace or the file's end: each token it
+meets is taken as a block's opening and handed to ParseObjectId, and the pair is appended to the list as a 0x14-byte
+node - type, serial, previous, next - which is the node `CSelectionGroupCommand::Execute` makes. It has one other
+caller, `CSelectionGroupCommand::LoadKey` (VA `0x5EA907`), so a group reads the same out of a save and off the wire.
+
+**For a reader of the format**: a country's block names the country by `tag` and each group by its bare number;
+a unit is an id pair in a block with no key, serial first; a group or a country with nothing in it is not written.
 
 ## C. The unit tree and the country's military blocks
 

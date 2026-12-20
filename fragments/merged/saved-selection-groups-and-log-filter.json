@@ -1,0 +1,134 @@
+{
+ "agent": "main session",
+ "question": "Why a player's Ctrl-and-digit selection groups should survive a save and a load, and whether the state of the message log - its six category boxes, and whether it is open - survives leaving the game: what `selectionGroups` is in a save, and what `categories` in settings.txt means",
+ "source": "reversing/findings/FINDINGS-savegame.md",
+ "addresses": [
+  {
+   "rva": "0x28D180",
+   "kind": "function",
+   "name": "CSelectionGroupWriter::SaveContents",
+   "signature": "void __thiscall CSelectionGroupWriter::SaveContents(CSelectionGroupWriter* this, CSaveWriter* writer)",
+   "no_signature": null,
+   "comment": "**One top-level `selectionGroups` block, for one country.** 0x68D180 to the `ret 4` at 0x68D2A2. `tag` (token 0x3BB, SaveWriteKey) and the country's tag quoted (SaveWriteString on the string at +0xC); then for each group 0 to 9 its number made text (`_itoa`, base 10) and handed with the group's list (+8, 0x10 bytes a group) to SaveWriteNamedIdList (rva 0x28DC70), which writes nothing for an empty group and otherwise `<number>=`, a block, and **each unit as an id pair in a block with no key** (SaveWriteIdPair), an empty line before each because SaveBeginBlock opens with a newline of its own. So: `selectionGroups=` `{` `tag=\"ITA\"` `3=` `{` (empty line) `{` `id=7` `type=41` `}` ... `}` `}`. A unit that is gone is still in its list and is written. The writer is a throwaway built on the stack by CGameState::SaveContents (vftable VA 0x15CF694, the tag and id, and a pointer to the ten groups); **it has no loader of its own** - its slot 4 is LoadKey_ReportUnknown - because the key is read back by CSelectionGroupReader::LoadKey (rva 0x28CFA0). No save of the maintainer's holds the key, so the text is the writer's as read. See reversing/findings/FINDINGS-savegame.md, section B.6.",
+   "confidence": "confirmed",
+   "revises": "the comment said each group holds `{ id={...} ... }`; the pairs have no key. Read whole now, with its helper, so confirmed where it was inferred",
+   "evidence": "Decoded 0x68D180..0x68D2A2 whole: `mov ecx,0x3bb; call SaveWriteKey`, `call SaveWriteString` on a string built from [this+0xC]; then a loop of ten (edi += 0x10 to 0xA0, ebx the number) doing `_itoa(ebx, buf, 10)`, `mov eax,[this+8]; add eax,edi; mov ecx,writer; push name; call 0x68DC70`. Wrong if 0x68DC70 wrote a key before each pair - it does not, see that entry."
+  },
+  {
+   "rva": "0x28DC70",
+   "kind": "function",
+   "name": "SaveWriteNamedIdList",
+   "signature": "void __stdcall SaveWriteNamedIdList(void* list@EAX, CSaveWriter* writer@ECX, char* name@stack:4)",
+   "no_signature": null,
+   "comment": "**A list of object ids written under a name, or nothing where the list is empty.** 0x68DC70 to the `ret 4` at 0x68DD32; the list in EAX, the writer in ECX, the name on the stack. Returns at once where the list's count (+8) is 0. Otherwise: the indent (depth - 1 tabs, not in a binary save), the name as a word (`%s` into a tok_word, SaveWriteValue), `=` (token 1), SaveBeginBlock; then SaveWriteIdPair for every node, first at list +0 and next at node +0xC, **with no key before it**; then the close - depth down, the indent, `}` (token 4) and a newline (token 0x10) unless the depth is -1. One caller, CSelectionGroupWriter::SaveContents, with a group's number as the name. The name is ours. See reversing/findings/FINDINGS-savegame.md, section B.6.",
+   "confidence": "confirmed",
+   "evidence": "Decoded whole. `cmp dword [edi+8],0; je` to the epilogue; `push name; push 0x15E1DBC` (the bytes there are `%s`); `call SaveWriteValue`; `mov ecx,1; call SaveWriteToken`; `call SaveBeginBlock`; the loop `mov eax,edi; mov ecx,esi; call 0xA789F0; mov edi,[edi+0xC]`; then tokens 4 and 0x10. findRefs --callers gives one call, 0x68D266. Wrong if SaveWriteIdPair wrote a key itself - its record says the caller does."
+  },
+  {
+   "rva": "0x28CFA0",
+   "kind": "function",
+   "name": "CSelectionGroupReader::LoadKey",
+   "signature": "void __thiscall CSelectionGroupReader::LoadKey(CSelectionGroupReader* this, CParseContext* parse, SaveToken key)",
+   "no_signature": null,
+   "comment": "**The keys of a save's `selectionGroups` block.** 0x68CFA0 to the `ret 8` at 0x68D179. `tag` (0x3BB): ParseString, CCountryDataBase::GetTag, and the tag written through the pointer at +0xC - a string no country has gives `---` with id 0. **Any other key** is taken as text (parse +0x24), turned to a number with `atoi` and back with `_itoa`; where the two texts are equal (String_Equals) - a plain whole number, `3` and not `03` - ParseIdList reads its block into the list at [+8] + number x 0x10, and a key that fails the round trip goes to ReportUnknownKey. **The number is not held to 0..9**: `10` or `-1` passes and the list written is past, or before, the caller's ten. The reader is built on the stack by CGameState::LoadKey's `selectionGroups` arm (0x6809ED), which afterwards copies all ten lists over the country's (SelectionGroups_Assign) - so a block is the whole of its country's groups. See reversing/findings/FINDINGS-savegame.md, section B.6.",
+   "confidence": "confirmed",
+   "revises": "the comment was the generated `One key, tag`; the function has a second arm that takes every whole-number key as a group",
+   "evidence": "Decoded whole. `cmp dword [ebp+0xC],0x3BB; jne 0x68D06D`; the tag arm ends `mov ecx,[edi+0xC]; mov [ecx],edx; mov [ecx+4],eax`. The other arm: `add esi,0x24` off the parse context, `call 0xB969F1` (atoi), `push 0xA; ...; call 0xB9A0C4` (_itoa), `call String_Equals`, then `shl esi,4; add esi,[ecx+8]; push esi; push parse; call 0x5EC420` or `call ReportUnknownKey`. No compare of esi against 10 anywhere between the atoi and the shift. Wrong if 0xB969F1 is not atoi - it is used as such by the id readers."
+  },
+  {
+   "rva": "0x1EC420",
+   "kind": "function",
+   "name": "ParseIdList",
+   "signature": "void __stdcall ParseIdList(CParseContext* parse, void* list)",
+   "no_signature": null,
+   "comment": "**Reads a block of object ids with no keys into a list.** 0x5EC420 to the `ret 8` at 0x5EC50D. Until the next token is `}` (4) or the end (0x13): the token is consumed as a block's opening, ParseObjectId reads `{ id = N type = T }` into a pair, and a 0x14-byte node - type, serial, previous, next, a byte - is appended to the list (first +0, last +4, count +8). Two callers: CSelectionGroupReader::LoadKey, for a save's group, and CSelectionGroupCommand::LoadKey (0x5EA907), for the command's - so a group reads the same out of a save and off the wire. The name is ours. See reversing/findings/FINDINGS-savegame.md, section B.6.",
+   "confidence": "confirmed",
+   "evidence": "Decoded whole: the peek through the lexer at parse +0x1C, `cmp eax,4; je` / `cmp eax,0x13; je` to the exit, the consume (lexer slot 1), `call 0xA7B250` (ParseObjectId) into [ebp-8], `push 0x14; call operator new`, the node filled and linked at list +4 / +0 with the count raised. findRefs --callers gives 0x5EA907 and 0x68D145. Wrong if a node were keyed - the loop never reads a key."
+  },
+  {
+   "rva": "0x280DA0",
+   "kind": "function",
+   "name": "SelectionGroups_Assign",
+   "signature": "void* __stdcall SelectionGroups_Assign(void* source@EAX, void* dest@stack:4)",
+   "no_signature": null,
+   "comment": "**Ten selection groups copied over ten.** 0x680DA0 to the `ret 4` at 0x680E12; the source array in EAX, the destination on the stack, which it answers. For each of the ten 0x10-byte lists: the destination's nodes freed and the list zeroed, then a copy of each source node appended (rva 0xBEDF0, the 8-byte pair push_back). One caller, CGameState::LoadKey's `selectionGroups` arm (0x680A47), with the loader's ten on the stack as the source and [state +0xD40] + tag id x 0xA0 as the destination - so a loaded block replaces all ten of its country's groups. The name is ours. See reversing/findings/FINDINGS-savegame.md, section B.6.",
+   "confidence": "confirmed",
+   "evidence": "Decoded whole: `mov dword [ebp-4],0xA` counts the ten, `add esi,0x10` steps the destination, the free loop walks node +0xC, `mov [esi+8],ebx; mov [esi],ebx; mov [esi+4],ebx`, then `call 0x4BEDF0` per source node. The call site at 0x680A34: `mov eax,[esp+0x24]; lea edx,[eax+eax*4]; shl edx,5; add edx,[ebx+0xD40]; mov eax,esi; push edx`. Wrong if eax*5<<5 were not 0xA0 - it is."
+  },
+  {
+   "rva": "0x27CAB0",
+   "kind": "function",
+   "name": "SelectionGroups_Construct",
+   "signature": "void* __cdecl SelectionGroups_Construct(void* groups@ESI)",
+   "no_signature": null,
+   "comment": "Ten empty 0x10-byte lists made in place: the compiler's array constructor (0xB96170) over the array in ESI with count 10, size 0x10, the list's constructor 0x409CE0 and destructor 0x45F300. Answers the array; bare `ret`. One caller, CGameState::LoadKey's `selectionGroups` arm (0x6809F9), for the ten it reads a block into. The name is ours. See reversing/findings/FINDINGS-savegame.md, section B.6.",
+   "confidence": "confirmed",
+   "evidence": "The whole of it is `push 0x45F300; push 0x409CE0; push 0xA; push 0x10; push esi; call 0xB96170; mov eax,esi; ret`. findRefs --callers gives one call, 0x6809F9. Wrong only in the name."
+  },
+  {
+   "rva": "0x4B450",
+   "kind": "function",
+   "name": "ParseIntsInPlace",
+   "signature": "void __stdcall ParseIntsInPlace(CParseContext* parse, void* vector)",
+   "no_signature": null,
+   "comment": "**Reads a block of whole numbers into the slots a vector already has.** 0x44B450 to the `ret 8` at 0x44B532. Until `}` or the end: a token is read as a number (sscanf; ReportParseError where it does not scan) and written to vector[index] **only while index is under the vector's size** - it never grows the vector, so a number past the last slot is read and dropped and a slot the file does not reach keeps what it had. Six callers: CSettings::LoadKey for `categories` (six slots of 0 from the constructor), 0x445F01, 0x4C540B, 0x54B2BB, and two in CGameState::LoadKey (0x67FE11, 0x680289). The name is ours. See reversing/findings/FINDINGS-settingswindow.md, section C.8.",
+   "confidence": "confirmed",
+   "evidence": "Decoded whole. After the scan: `mov ecx,[ebp+0xC]; mov eax,[ecx]; mov edx,[ecx+4]; sub edx,eax; sar edx,2; cmp [ebp+8],edx; jge` back to the loop's top with nothing stored, else `mov [eax+ecx*4],edx; inc ecx`. No call that could grow the vector. Wrong if the vector's size were raised by the caller per token - the callers pass it once."
+  },
+  {
+   "rva": "0x254930",
+   "kind": "function",
+   "name": "CInGameIdler_PollMessageLogFilter",
+   "signature": "void __cdecl CInGameIdler_PollMessageLogFilter(CInGameIdler* idler@ESI)",
+   "no_signature": null,
+   "comment": "**The message log's six category boxes read into message_log_filter, once a frame.** 0x654930 to the bare `ret` at 0x65537F; the screen in ESI. For each category in turn - `messagecat_combat`, `_diplomacy`, `_units`, `_provinces`, `_events`, `_others` of `messagelog_window` - the box is found and: its +0x60 is 1 (ticked) and the filter's number 1, the number becomes 0; its +0x60 is not 1 and the number 0, the number becomes 1; anything else, nothing. Where any number changed, CInGameIdler::RebuildMessageLog with the filter. **So a number that is neither 0 nor 1 - only a hand-edited `categories` gives one - never changes**, and its category stays hidden with the box clear. Nothing here or elsewhere writes the numbers back to the settings. One caller, CInGameIdler::Update (0x6568BE). The name is ours. See reversing/findings/FINDINGS-settingswindow.md, section C.8.",
+   "confidence": "confirmed",
+   "evidence": "Decoded the first category (0x654930-0x654AFC) and the last (0x6552EC-0x65537F) instruction by instruction and the four between by their twelve reads of [esi+0x6B8], which keep the same shape: `cmp dword [eax+0x60],1; jne`, `cmp dword [vec+n],1` then `mov [vec+n],ebx` (0), and for the other half `cmp [vec+n],ebx` then `mov dword [vec+n],1`; at the end `lea ecx,[esi+0x6B8]; push ecx; mov ecx,esi; call 0x64C680`. retsBefore(0x654930, 0x655380) is the one `ret` at 0x65537F. Wrong if +0x60 == 1 meant a box clear - then every sense here flips, and a new player's log would start with six ticked boxes."
+  },
+  {
+   "rva": "0x25A2B0",
+   "kind": "function",
+   "name": "CInGameIdler::Enter",
+   "signature": "void __thiscall CInGameIdler::Enter(void)",
+   "no_signature": null,
+   "comment": "**What runs as a session comes up, for a new game and a loaded one alike.** Large; it walks every country of the game, and per country: UpdateTriggeredModifiers, RebuildStaticModifiers, RebuildRules, UpdateTotalLeadership, UpdateMaxManpower, UpdateIC, UpdateBlockadeLevel, UpdateAtWarAndEnemies and effective neutrality. **For a session not loaded from a save** it then calls SetUpCountryLawsAndTechnologyForNewGame (0x65B4E6 - the laws moved up and the technology bought to the start date, FINDINGS-starttech.md), reads the country's order of battle (CCountry::LoadOobFile, 0x65B4EC), calls SetUpCountryForNewGame and RecountUnitTotals, sets the shares of IC, counts the officers the units come with (0x65B651), and **sets up the build queue (0x65B749): for each line of +0xF40 it keeps the duration the file gave, calls slot 14, and sets progress to the new duration less the old, floored at 0** - so a file's `duration` is the days a line still has to go, and its `progress` and `cost` are thrown away. The arm beside it at 0x65B7C9 calls 0x4DCD70 and joins the same place; that it is a loaded session's is FINDINGS-unitstart.md's reading of the block and was not followed here. Then, for each of the country's units, what FINDINGS-unitstart.md section 6 has. The write that sets `in_game` is 0x4A92 bytes before the end. See reversing/findings/FINDINGS-unitstart.md, section 1, and FINDINGS-buildqueue.md, section 1. **The in-game menu is made at 0x65E676-0x65EC2C**: the window `menu` (menubar.gui) through the gui's slot 11, kept at +0x1CDC and hidden, its icon `menu` given slot 33 with 1, and the six buttons of `menu_panel` attached to the glues +0x1E8 (close), +0x450 (resign), +0x4A0 (quit), +0x288 (save), +0x2D8 (message settings) and +0x378 (options), whose handlers the constructor sets (reversing/findings/FINDINGS-ingamemenu.md, section A.1).\n\n**Load against new game, all thirteen reads of loaded_from_save (+0xD9C) read 2026-11-04** (FINDINGS-savegame.md section A.5). New game only: start_tick (+0xBE0) = tick (0x65A89B); CCountry::ActivateRankedLeaders (0x65B26D); the new-game country block (0x65B4D4, above); a unit with no name named and the starting experience (0x65B8B7); in the province pass the temperature seed, SpawnFullRevoltInProvince and the REB-province fix (0x65BF47); **the whole block at 0x65C7F0 - RebuildStrategicResourceProvinces, the weather pre-roll (not in a tutorial), AllocateProvinceIntelArrays (0x288000), the first RunDailyPass (0x65CB2E) and RunSupplyAndConvoyIterations (0x65CC64), i.e. a new game's two days and first hour**; GameStrategicWarfare_SetUpForNewGame (0x65D4C9). Loaded only: ResolveSavedFiredEvents (0x65ACA2), UpdateStrategicResources (0x65B06B), CCountry::UpdateManpowerAfterMobilising in place of the new-game block (0x65B7CA), each unit's CUnit_RefreshIntelLevel, RebuildAvatar, ShowMoving and EnterProvince (0x65B8B7), RecountBuildingProvinces (0x65CD14), CAIStrategy::RefreshTheatreProvinces(strategy, 1) and every theatre's CTheatre_StampProvinces and CTheatre_RebuildAreas (0x65D22D), **one ProcessAI for every country with a CEU3AI, unless multiplayer, theatres_dirty cleared first** (0x661935), and every loaded battle plan handed to the CBattlePlanManager (0x661A85). And UpdateAtWarAndEnemies is given loaded_from_save as its third argument (0x65B37F), so a loaded country mobilised at peace is not demobilised. Everything else in it runs for both: LoadEvents (the event files read again), each province's modifier, latitude, climate and night flag, the country rebuilds above, the neighbours, CAIStrategy::Rebuild only where the strategy is neither initialized nor static, the supply depots and CSupply::RebuildSupplyNetwork, RebuildConvoyIndexes, RemoveLandlessCountriesFromWars, RunIntelRefresh and ValidateProvinceData.\n\n**Every battle's modifiers, read 2026-11-14** (FINDINGS-savegame.md, A.5). 0x65BBAC-0x65BBDD, for a new game and a loaded one alike: it walks the combat manager's list (CGameState +0xB5C, its `combats` at +0x8, so +0xB64) node by node and calls **slot 19, ApplyCombatModifiers, on the attacker (CCombat +0x10) with the defender and flag 0, then on the defender (+0x14) with the attacker and flag 0** - the same two calls, in the same order, as CCombat::Tick makes each hour. Every kind is on that list - land, naval, air and the bombings (a bomber side against a target side) - and nothing tests the kind, `begun` or `ended`. In a new game the walk comes before the block at 0x65C7F0, so it finds no battle; in a loaded one it finds every battle the save made. **Of the five overrides only two draw on the generator, and only while the battle's `day` (+0x1C) is under 1**: CNavalCombatant's submarine surprise (an attacking fleet with a submarine, one Random() a fleet) and CBomberCombatant's naval surprise (against a naval target, the attacking side, one Random()). `day` is saved, and after any whole round it is 1 or more, so **the only battles entering draws for are a battle at sea or a bombing of ships saved before its first round** (`day` -1).\n\n**The message log's filters are taken from the settings here** (FINDINGS-settingswindow.md, section C.8). 0x660E92-0x661539: the settings' `categories` vector (GetGameSettings +0x178) is copied over message_log_filter (+0x6B8; std::vector_assign with the screen's in EAX) and made six long where it is shorter; then for each category in turn - `messagecat_combat`, `_diplomacy`, `_units`, `_provinces`, `_events`, `_others` of `messagelog_window` - the box is found and set: number 0, its +0x60 and +0x100 both 1 (ticked); any other number, both 0, a write skipped where the box's byte +0xD8 is set and its byte +0x136 clear (neither read). Then CInGameIdler::RebuildMessageLog with the filter. Nothing writes the boxes back to the settings, and the log window itself is opened by the one call of CInGameIdler::ToggleMessageLog at 0x6602E7, whatever it was when the last game was left.",
+   "confidence": "inferred",
+   "revises": "a paragraph added for the message log's filters and its opening; nothing taken away",
+   "evidence": "Decoded 0x660E92-0x661539: `call GetGameSettings; add eax,0x178; push eax; lea eax,[ebx+0x6B8]; call 0x8DD860`; the size test `sub ecx,[ebx+0x6B8]; and ecx,~3; cmp ecx,0x18; jge` and `push 6; call 0x84AFB0`; then six blocks of one shape, each `cmp dword [vec+n],0; mov edx,<box name>; jne` to the clearing half, the strings read at their addresses; last `lea eax,[ebx+0x6B8]; push eax; mov ecx,ebx; call 0x64C680`. Wrong if 0x8DD860 copied the other way: decoded, its destination is EAX (it writes [esi+4] with esi = eax)."
+  }
+ ],
+ "struct_fields": [
+  {
+   "struct": "GameSettings",
+   "offset": "0x178",
+   "name": "categories",
+   "type": "std::vector<int>",
+   "comment": "The file's `categories = { ... }`: **the message log's six category filters as a game is entered**, in the categories' order (combat, diplomacy, units, provinces, events, others) - 1 a category shown, 0 one hidden with its box ticked. Six zeros from the constructor; the file's numbers are read over them in place (ParseIntsInPlace, so never more than six and a slot the file leaves out stays 0); written space-separated by 0x4608D0 (not at all when empty). CInGameIdler::Enter copies it into message_log_filter and sets the boxes; **nothing writes the boxes back**, so the file keeps what it was read with - six 1s from the settings.txt shipped beside the executable. See reversing/findings/FINDINGS-settingswindow.md, section C.8.",
+   "revises": "the comment said what reads it was not found; CInGameIdler::Enter does, at 0x660E92",
+   "evidence": "The one reader outside load and save: `call GetGameSettings; add eax,0x178; push eax; lea eax,[ebx+0x6B8]; call std::vector_assign` at 0x660E92. The negative - no writer - is a search of all 194 register uses of the displacement for a fetch of the settings before them, with use_legacy_camera (+0x188) as the control; a pointer carried across a call would escape it."
+  },
+  {
+   "struct": "CInGameIdler",
+   "offset": "0x6B8",
+   "name": "message_log_filter",
+   "type": "int*",
+   "comment": "Start of a vector of six ints, one per message category: 1 shown in the log, anything else hidden (the log tests for exactly 1). **Six 0 from the constructor, then the settings' `categories` copied over it in CInGameIdler::Enter**, which also sets the log window's messagecat_* checkboxes from it (0 ticked, anything else clear); kept in step with the boxes each frame by CInGameIdler_PollMessageLogFilter (a ticked box turns a 1 to 0, a clear one a 0 to 1). Never copied back to the settings. See reversing/findings/FINDINGS-settingswindow.md, section C.8.",
+   "revises": "the comment said `All 1 at the start`: the constructor writes six 0 (edi, zeroed at 0x6484A9, stored at 0x648615..0x648637) and the 1s are the settings file's, copied in by Enter",
+   "evidence": "The constructor: `xor edi,edi` at 0x6484A9, no later write to edi, then `push 6; lea esi,[ebx+0x6B8]; call 0x84AFB0` and six `mov [vec+n],edi`. Enter's copy at 0x660E92. The users of +0x6B8 on the screen: the constructor, the destructor, CInGameIdler::AddMessageToLog's test at 0x64A7BE, the poll and Enter. Wrong if something set edi to 1 between 0x6484A9 and 0x648615 - the listing has two stores of edi and nothing else touching it."
+  }
+ ],
+ "vftable_slots": {
+  "CSelectionGroupWriter": {
+   "2": "SaveContents"
+  },
+  "CSelectionGroupReader": {
+   "4": "LoadKey"
+  },
+  "CInGameIdler": {
+   "3": "Enter"
+  }
+ },
+ "frontier": [
+  "0x5FDF0"
+ ]
+}

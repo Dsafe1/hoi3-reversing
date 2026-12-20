@@ -410,7 +410,9 @@ the local player's ministers, then COUNTRY, EVENT, EVENTDESC, OPTION.
 
 ## 7. The categories
 
-Six, kept as an index, for **the log's filters** - six checkboxes, all on at the start, not saved - and
+Six, kept as an index, for **the log's filters** - six checkboxes, ~~all on at the start, not saved~~ set as a game is
+entered from the six numbers of `categories` in `settings.txt` and never written back there
+(`FINDINGS-settingswindow.md`, C.8) - and
 **the settings panel's tabs**, `messagecat_all` and the six, "all" being filter 6 (0x26DFC0 lists
 `kind == 6 || type.category == kind`, read in the decompilation only).
 
