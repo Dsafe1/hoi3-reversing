@@ -110,6 +110,40 @@ share): `borderSize` `+0x294`; `upSprite`, `downSprite`, `dissableSprite`, `over
 `+0x288`; `oversound` `+0x158`; `clicksound` `+0x174`; `downsound` `+0x190`; `upsound` `+0x1AC`; `shortcut` `+0x1E4`;
 `luaClick` `+0x1C8`; `rotation` `+0x28C`; the rest to `CGuiType::LoadKey`.
 
+### 1.1 How `format` is read, and the word `center`
+
+Read for the rewrite after BlackICE's "Free Spies" (`label_free_spies`, `country_espionage.gui`) was drawn centred in
+its 256-wide box, into the country list, where in the original it stands over its counter.
+
+**`center` and `centre` are two tokens.** The table of keywords is filled at start-up a word at a time:
+`0xCF6271`..`0xCF631C` (rva `0x8F6271`..) registers `format` as token `0x71`, `left` `0x72`, `right` `0x73` and `centre`
+`0x74`, each through `0xA69440`; `center` is registered apart, at `0xCF57CC`, through `0xA69650` with `push 0x31` - token
+`0x31`. The reader leaves the value's token at its `+0x228`, and each grammar compares that.
+
+**Which grammars take which**, each read off its `format` arm:
+
+| grammar | arm | `centre` 0x74 | `center` 0x31 | `right` 0x73 | `left` 0x72 | any other |
+| --- | --- | --- | --- | --- | --- | --- |
+| `textBoxType`, `0xB31DC0` (rva `0x731DC0`) | `0xB31E64`..`0xB31EC2` | 2 | **nothing** | 1 | 0 | nothing |
+| `instantTextBoxType`, `0xB2AAB0` (rva `0x72AAB0`) | `0xB2AB26`..`0xB2AB8D`, the format at `+0xDC` | 2 | **2** | 1 | 0 | nothing |
+| `guiButtonType` and `checkboxType`, `0xB2CE40` | from `0xB2D1A8`, the format at `+0x288` | 2 | **nothing** | 1 | 0 | nothing |
+| `OverlappingElementsBoxType` (as recorded, `FINDINGS-guicontainers.md`) | | 0 | **0** | 1 | 2 | not read here |
+
+"Nothing" is a plain return: `0xB31EB9 cmp eax, 0x72; jne 0xB3225C`, and `0xB3225C` restores the frame and `ret 8`
+without a write or a report. So a word a grammar does not take leaves the format where it was - the earlier `format`
+of the same element, or the type constructor's default. **A `textBoxType`'s default is left**: its type's constructor
+(`0xB31940`, rva `0x731940`, which writes the vftable `0x1606C40`) opens `xor ecx, ecx` and stores ecx to the format at
+`+0xF8` (`0xB319EA`).
+
+So `format = center` centres an instant text box and sets a text box left. Their Finest Hour writes `center` 51 times,
+every one on an `instantTextBoxType`; BlackICE writes it six times there and once on a `textBoxType`,
+`label_free_spies` - 256 wide from x 46, over `value_free_spies`, 80 wide from x 49 and centred - whose "Free Spies"
+the original therefore starts at its border, over the counter, where centring it in 256 would have put it 85 pixels
+further right.
+
+*Not read*: whether the tokenizer matches a value's case, so `Center` or `CENTRE` were not settled; and the
+instant box's and the button's own defaults, which no `center` reaches.
+
 ## 2. `CEU3BitmapFont` slot 8, `0xAFC070` (rva `0x6FC070`)
 
 `ret 0x28`: ten dwords of arguments. It is 0x1674 bytes: a cache of forty laid-out texts
