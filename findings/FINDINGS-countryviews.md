@@ -710,6 +710,90 @@ bounded read of `+0x1090` at `0x81A649`..`0x81A666`.*
 - **Nothing was watched running**; that a right click unlocks a locked knob rests on reading its handler.
   A live check: lock and unlock on both screens, watching `CCountry +0x1090` and the knob's `+0x64`.
 
+### 6.4 When the total changes: a lock holds an amount, and only while the screen is open
+
+*Read for OpenHOI3, whose locked leadership sliders took a share of new leadership like the free ones.
+Static only; nothing watched running. Addresses VA, rva where an entry is cited.*
+
+**In one line:** with the technology screen open, a locked slider keeps its *amount* of leadership when
+the total grows or falls, and the whole difference goes to the free sliders **in equal parts**, which is
+then sent to the country as new shares; with the screen closed, nothing looks at a lock, every category
+keeps its *share*, and the next opening starts from the shares again.
+
+1. **The country holds shares, not amounts**, and nothing in the simulation reads a lock (6.1, point 8).
+   So while the screen is closed, a locked category grows and shrinks with the total like every other.
+   `confirmed`
+2. **Opening the screen starts from the shares.** `CTechnologyView::Show` reads `TotalLeadership` over a
+   thousand into the view's stored total (`+0xCC`), gives every slider that maximum and, unless
+   `keep_details` (`+0xB8`) is set, resets it from its setting: total times share. `ResetFromSetting`
+   does not look at the lock - it sets the value, and touches the knob only where the scrollbar's
+   disabled-by-code byte is set, which nothing sets on these sliders. So a locked slider opens at its
+   share of today's total, as a free one does. `confirmed`
+3. **Every frame the screen is open, `CTechnologyView::Update` follows the total**: it compares the
+   stored total with the country's; where they differ it stores the new one and gives every slider the
+   new maximum (`CEconomySlider::SetMaximum`), and nothing else. **No slider is reset from its share.**
+   The scrollbar's range setter (`CScrollbar_SetRange`) pulls a value inside the new range and does not
+   scale it, so every slider keeps its amount - one standing above a smaller total is cut down to it.
+   `confirmed`
+4. **The balancing then shares out the difference** (`CTechnologyView_Update_BalanceSliders`, the
+   production screen's rounds without the mirror and the pinning): what is left is the new total less
+   the amounts, handed out in equal steps over the sliders neither locked nor held. A locked slider takes
+   and gives nothing (`AddToSlider` answers nought for one). **So the locked slider's amount stands and
+   the free ones take the whole gain, or the whole loss, in equal parts - not in proportion to what they
+   hold.** `confirmed`
+5. **And that reaches the country.** Each balancing step sets the slider through
+   `CEconomySlider::SetValue`, which latches the scrollbar's moved byte as a player's drag does; the next
+   round's `LatchMoved` turns it into the slider's `moved`, `IsHeld` answers yes, and the round ORs that
+   into `sliders_changed` (`+0x189`). `SendDistribution` then posts the four sliders' amounts over the
+   stored total as shares, at most once a wall-clock second, except while the player has handed the
+   sliders to the AI (6.1's automation). So the locked category's *share* falls as the total grows, and
+   the day's distribution from then on gives it the same amount. `confirmed` for the path; not watched.
+6. **Every slider locked**: no slider is free, so nothing is handed out, nothing is latched and nothing
+   is sent. The amounts on screen then add up to the old total while the country keeps its shares, and
+   the new leadership is shared out by share. `confirmed` for the skip (`free > 0` is tested before the
+   steps); what the screen shows is read from that, not seen.
+7. **The production screen has the same block** (`TotalIC` against `+0xC8`, the new maximum given to
+   each slider, no reset), so a locked IC slider keeps its amount in the same way - **except** that
+   before it `CProductionView::Update` calls `PlaceSliders` every frame while the view's `+0x320` is not
+   nought, which resets every slider from its share unless the view is mid-edit (`+0xCC`), and the
+   balancing then counts no slider free. What sets `+0x320` was not read. `confirmed` for the block.
+
+**Evidence.**
+
+- **Update, the total** (`0x81B69C`..`0x81B751`): `movss xmm0,[edi+0xCC]`; the played country's
+  `+0xBD8` through `cvtsi2ss` and `divsd [0x160A300]` (a thousand); `ucomisd`, `jnp 0x81B751` past the
+  block when equal; otherwise the new total stored at `0x81B729` and, for each node of the list at
+  `+0xBC`, `call 0x7F0EB0` (SetMaximum) at `0x81B745`. No call to `0x7EFFA0` (ResetFromSetting) anywhere
+  in Update.
+- **SetMaximum** (`0x7F0EB0`) hands the scrollbar's value object a new range through its slot 5,
+  `CScrollbar_SetRange` (`0x6A0230` rva), which clamps the value to least and most and places the knob
+  again (`FINDINGS-listbox.md`, section 6).
+- **The balancing** (`0x81BD30`..`0x81BF3B`): per slider `0x7F0290` (Update), `0x7F1320` (LatchMoved),
+  `left -= 0x7F0C30` (GetValue), free decremented where `0x7F10D0` (IsDisabled) or `0x7F1170` (IsHeld)
+  answers yes, `or [edi+0x189], al` with IsHeld's answer (`0x81BDC9`); the step `left / free` with the
+  `±0.01` floor (`0x81BDDB`..`0x81BE58`); `cmp eax, ebx; jle 0x81BF1C` skips the steps where free is
+  nought (`0x81BE5E`); each step `call 0x81C7E0` (AddToSlider) for a slider IsHeld refuses; up to ten
+  rounds (`cmp eax, 0xA` at `0x81BF32`). No write of the country's `+0x1090` and no read of a slider's
+  `+0x3E` here, where production's has both.
+- **The send** (`0x81BF75`..`0x81BFA8`): `cmp byte [edi+0x189], 0`; the clock's time less `+0x190`
+  against `[0x160A248]`; then `+0x189` cleared, the time stored and `call 0x81D150` (SendDistribution).
+- **Show** (`0x81CB27`..`0x81CC21`): the played country's `+0xBD8` over a thousand stored at `+0xCC`
+  (`0x81CB5E`), and for each slider `call 0x7F0EB0` with it (`0x81CC07`), then `cmp byte [ebx+0xB8], 0;
+  jne` past `call 0x7EFFA0` (`0x81CC21`).
+- **ResetFromSetting** (`0x7EFFA0`..`0x7F0077`): GetMaximum (`0x7F0D90`), SetValue (`0x7F0CC0`),
+  Update (`0x7F0290`) with no test between them; the only test is `cmp byte [esi+0x253], 0`
+  (`0x7F0038`), the disabled-by-code byte.
+- **The constructor** sets the stored total to `-1.0` (`[0x170AC0C]`, `0x81A4BA`) and clears
+  `keep_details`, `details_shown` and the selected technology (`0x81A4A8`..`0x81A4B4`) after Build.
+- **Production** (`0x7FDFF8`..`0x7FE06A`): `cmp [edi+0x320], ebx; je` past `call 0x7FF730`
+  (PlaceSliders); then `+0x604` against `+0xC8`, `jnp 0x7FE06C` when equal, the new total stored at
+  `0x7FE03F` and SetMaximum on each slider of `+0xB8` (`0x7FE060`).
+
+**Not established**: who calls the technology view's slot 3 (`KeepDetails`), and so when an opening
+keeps the sliders' amounts rather than resetting them; what sets the production view's `+0x320`; and
+nothing of this was watched running - a live check is to lock research with the screen open, let a day
+pass that changes the total, and watch the four amounts and the country's leadership shares.
+
 ---
 
 ## 7. The toggle, and the selection it clears (2026-11-14)

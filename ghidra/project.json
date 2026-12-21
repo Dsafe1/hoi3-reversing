@@ -24013,7 +24013,7 @@
    "name": "CTechnologyView::CTechnologyView",
    "signature": null,
    "no_signature": "one stack argument by its `ret 4`, plus this in ECX; not traced",
-   "comment": "The technology screen's constructor. Names three windows: 'topcolor_technology', 'country_technology' and 'country_leadership_sliders', and calls Build. Not read beyond that.",
+   "comment": "The technology screen's constructor. Names three windows: 'topcolor_technology', 'country_technology' and 'country_leadership_sliders', and calls Build; then clears keep_details (+0xB8), details_shown (+0xD0) and selected_technology (+0xD4) and sets the stored total (+0xCC) to -1.0, so the first Update gives the sliders the real total. Not read beyond that.",
    "confidence": "inferred",
    "source": "reversing/findings/FINDINGS-countryviews.md"
   },
@@ -24033,7 +24033,7 @@
    "name": "CTechnologyView::Update",
    "signature": "void __thiscall CTechnologyView::Update(CTechnologyView* this)",
    "no_signature": null,
-   "comment": "**Slot 6 of CTechnologyView: fills the screen.** For every folder from index 1, shows the icon 'bg_tech_' + key for the selected folder and hides the rest, and sets the button 'techtree_' + key to frame 2 when selected and 1 when not. Updates every skill entry. `leader_ship_label` = the text of DISPOSAL_OF_LEADERSHIP + ':\\xa7Y ' + TotalLeadership to two decimals. `current_research_label` = CURR_RES_LABEL with MAX the research slider's value to two decimals and CURR the length of CurrentResearch between a colour and a7 57: green unless the count is a whole project or more above MAX, then yellow (the red arm cannot be reached). Keeps the four sliders adding up to TotalLeadership the way CProductionView::Update does, sending at most once a second. With a technology selected, `start` of `tech_details` reads ITEM_RESEARCH_START and is disabled when CheckResearchAllowed fails, or reads the text of `cancel` when the technology is already on the queue. Rebuilds the queue list when it differs from CurrentResearch and updates every tree entry.",
+   "comment": "**Slot 6 of CTechnologyView: fills the screen.** For every folder from index 1, shows the icon 'bg_tech_' + key for the selected folder and hides the rest, and sets the button 'techtree_' + key to frame 2 when selected and 1 when not. Updates every skill entry. `leader_ship_label` = the text of DISPOSAL_OF_LEADERSHIP + ':\\xa7Y ' + TotalLeadership to two decimals. `current_research_label` = CURR_RES_LABEL with MAX the research slider's value to two decimals and CURR the length of CurrentResearch between a colour and a7 57: green unless the count is a whole project or more above MAX, then yellow (the red arm cannot be reached). **Follows the total without resetting the sliders** (CTechnologyView_Update_FollowTotal): where TotalLeadership over a thousand differs from the stored total (+0xCC) it stores the new one and gives every slider it as maximum - no slider is reset from its share, and the range setter only clamps - so every slider keeps its amount. Then keeps the four adding up to the total (CTechnologyView_Update_BalanceSliders): the difference handed out in equal steps over the sliders neither locked nor held, **so with the screen open a locked slider keeps its amount of leadership and the free ones take the whole gain or loss in equal parts**; the steps latch the sliders as moved, which sets sliders_changed (+0x189), and SendDistribution posts the new shares at most once a wall-clock second. See reversing/findings/FINDINGS-countryviews.md, section 6.4. With a technology selected, `start` of `tech_details` reads ITEM_RESEARCH_START and is disabled when CheckResearchAllowed fails, or reads the text of `cancel` when the technology is already on the queue. Rebuilds the queue list when it differs from CurrentResearch and updates every tree entry.",
    "confidence": "confirmed",
    "source": "reversing/findings/FINDINGS-countryviews.md"
   },
@@ -24043,7 +24043,7 @@
    "name": "CTechnologyView::Show",
    "signature": "void __thiscall CTechnologyView::Show(CTechnologyView* this)",
    "no_signature": null,
-   "comment": "Slot 2 of CTechnologyView. Places the four sliders from the positionTypes `leadership_slider_start` and `leadership_slider_offset`, each given the total leadership as its maximum and reset from its setting; builds the tree and the queue; and, with a technology selected, the detail panel. Read from its strings and calls only.",
+   "comment": "Slot 2 of CTechnologyView. Places the four sliders from the positionTypes `leadership_slider_start` and `leadership_slider_offset`, each given the total leadership as its maximum and reset from its setting - **read in the bytes for the sliders**: TotalLeadership over a thousand stored at +0xCC first (0x81CB5E), SetMaximum with it, and ResetFromSetting (total times share, a locked slider too) skipped only where keep_details (+0xB8) is set (0x81CC0C), so an opening starts from the country's shares (FINDINGS-countryviews.md, section 6.4); builds the tree and the queue; and, with a technology selected, the detail panel. Read from its strings and calls only.",
    "confidence": "inferred",
    "source": "reversing/findings/FINDINGS-countryviews.md"
   },
@@ -81936,6 +81936,36 @@
    "comment": "**The message log's six category boxes read into message_log_filter, once a frame.** 0x654930 to the bare `ret` at 0x65537F; the screen in ESI. For each category in turn - `messagecat_combat`, `_diplomacy`, `_units`, `_provinces`, `_events`, `_others` of `messagelog_window` - the box is found and: its +0x60 is 1 (ticked) and the filter's number 1, the number becomes 0; its +0x60 is not 1 and the number 0, the number becomes 1; anything else, nothing. Where any number changed, CInGameIdler::RebuildMessageLog with the filter. **So a number that is neither 0 nor 1 - only a hand-edited `categories` gives one - never changes**, and its category stays hidden with the box clear. Nothing here or elsewhere writes the numbers back to the settings. One caller, CInGameIdler::Update (0x6568BE). The name is ours. See reversing/findings/FINDINGS-settingswindow.md, section C.8.",
    "confidence": "confirmed",
    "source": "reversing/findings/FINDINGS-savegame.md"
+  },
+  {
+   "rva": "0x41B69C",
+   "kind": "instruction",
+   "name": "CTechnologyView_Update_FollowTotal",
+   "signature": null,
+   "no_signature": null,
+   "comment": "**How the technology screen follows a change of the country's leadership.** rva 0x41B69C..0x41B751 of CTechnologyView::Update, every frame the screen is open:\n\n    t = (float)(country->TotalLeadership (+0xBD8) / 1000.0)\n    if (view->total (+0xCC) != t)\n        view->total = t\n        for each slider s of +0xBC: CEconomySlider::SetMaximum(s, t)\n\nNothing else: **no slider is reset from its share**, and CScrollbar_SetRange only pulls a value inside the new range, so every slider keeps its amount and CTechnologyView_Update_BalanceSliders, straight after, hands the difference to the free ones. The name is ours. See reversing/findings/FINDINGS-countryviews.md, section 6.4.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-countryviews.md"
+  },
+  {
+   "rva": "0x41BD30",
+   "kind": "instruction",
+   "name": "CTechnologyView_Update_BalanceSliders",
+   "signature": null,
+   "no_signature": null,
+   "comment": "**The rounds that keep the four leadership sliders summing to the total.** rva 0x41BD30..0x41BF3B of CTechnologyView::Update, the production screen's CProductionView_Update_BalanceSliders without the mirror and the pinning; up to ten rounds ([esp+0x34]):\n\n    left = GetMaximum(first slider)                     ; the total\n    free = the list's count (+0xC4)\n    for each slider s, list order:\n        CEconomySlider::Update(s); CEconomySlider::LatchMoved(s)\n        left -= GetValue(s)\n        if (IsDisabled(s) || IsHeld(s)) free--\n        sliders_changed (+0x189) |= IsHeld(s)\n    step = left / free, at least +-0.01 where |left| > 0.005, else 0\n    if (free > 0)\n        for each slider s: if (left != 0 && !IsHeld(s)) left -= CTechnologyView::AddToSlider(s, step); stop under 0.005; s->moved (+0x3C) = 0\n    if (step == 0) stop\n\n**A locked slider takes and gives nothing, so when the total changes with the screen open it keeps its amount and the free ones share the difference in equal parts.** Each step's SetValue latches the scrollbar as moved, so the next round sets sliders_changed and SendDistribution posts the new shares. Unlike production's, it writes no slider_locks mirror and reads no pinned byte. The name is ours. See reversing/findings/FINDINGS-countryviews.md, section 6.4.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-countryviews.md"
+  },
+  {
+   "rva": "0x3FDFF8",
+   "kind": "instruction",
+   "name": "CProductionView_Update_FollowTotal",
+   "signature": null,
+   "no_signature": null,
+   "comment": "**How the production screen follows a change of the country's IC.** rva 0x3FDFF8..0x3FE06C of CProductionView::Update, every frame the screen is open:\n\n    if (view->+0x320 != 0) CProductionView::PlaceSliders(view)    ; every slider reset from its share unless editing (+0xCC)\n    if (view->total_ic (+0xC8) != (float)country->TotalIC (+0x604))\n        view->total_ic = TotalIC\n        for each slider s of +0xB8: CEconomySlider::SetMaximum(s, total_ic)\n\nAs on the technology screen (CTechnologyView_Update_FollowTotal), the change of total resets no slider, so a locked IC slider keeps its amount and the balancing gives the difference to the free ones - except while +0x320 is set, which resets every slider from its share each frame and counts none free in the balancing. What sets +0x320 was not read. The name is ours. See reversing/findings/FINDINGS-countryviews.md, section 6.4.",
+   "confidence": "confirmed",
+   "source": "reversing/findings/FINDINGS-countryviews.md"
   }
  ],
  "structs": [
@@ -107732,7 +107762,7 @@
      "offset": "0x189",
      "name": "sliders_changed",
      "type": "uint8_t",
-     "comment": "Set when a slider is in the player's hand; SendDistribution runs when it is set and a second has passed since +0x190.",
+     "comment": "ORed with each slider's IsHeld in every balancing round - a slider in the player's hand, or one the balancing itself set in the round before, since SetValue latches it as moved; so a change of the total with the screen open is sent too. SendDistribution runs when it is set and a second has passed since +0x190, and it is cleared then.",
      "source": "reversing/findings/FINDINGS-countryviews.md"
     },
     {
@@ -107788,7 +107818,7 @@
      "offset": "0xCC",
      "name": "total_leadership",
      "type": "float",
-     "comment": "TotalLeadership over a thousand as a float; the sliders' maximum.",
+     "comment": "TotalLeadership over a thousand as a float; the sliders' maximum. -1.0 from the constructor; set by Show before it resets the sliders from their shares, and by Update when the country's differs, which then gives every slider the new maximum without resetting it (CTechnologyView_Update_FollowTotal). SendDistribution divides the amounts by it.",
      "source": "reversing/findings/FINDINGS-countryviews.md"
     },
     {
