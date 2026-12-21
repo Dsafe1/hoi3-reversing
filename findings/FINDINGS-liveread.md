@@ -1708,6 +1708,20 @@ frames logged, the game paused as a new game starts.
   headquarters' 2.010 each - and some cannot be: the United States has *more* in the save. A new game's weather differs
   from run to run (section 75), which the day's carrying reads. So a difference of a few supplies between a run of
   OpenHOI3 and one save is within the original's own spread, and Japan's 115 and the United States' 35 are not.
+- **The United Kingdom's row is not as steady as it reads** (measured later, on a third game's first-screen save, made
+  on 2026-11-26 the same way): **13186.906**, 256.5 under the two above. Its day's counts beside OpenHOI3's, which
+  stands with the two: `home`, `usage` and `to` the same to the thousandth, `back` 243.110 against 242.980, and
+  **`convoyed_out` 294.152 against 37.478**. The difference is six supply convoys, all from Dover (2021), to
+  British India's six harbours - Karachi (5762), Bombay (6005), Rangoon (6070), Madras (6134), Mangalore (6182) and
+  Cochin (6255) - whose `daily` in that save is 63.840, 72.924, 79.800, 23.940, 7.980 and 7.980, each its harbour's
+  whole capacity, together 256.464, written as the harbours' `throughput` of that day with `drawn` above nought;
+  in the game that does not sail them the same loads stand as the harbours' `last_throughput`, landed a pass sooner.
+  A harbour there takes its convoy's whole load when its land asks for anything, sends the surplus home the next day
+  and asks again the day after, a round of about three passes of the filling - followed pass by pass in OpenHOI3,
+  Karachi holding 92.484, 28.644, 28.644 in turn - and which part of the round the 251 passes end on decides the
+  second day. So the United Kingdom's first-screen supplies take one of two values 256.5 apart in the original itself,
+  as Japan's take values a lump apart (section 154): **a spread of the filling's, not a rule**. `inferred` that the
+  beginnings which set the phase are the weather's, as there; `measured` that both values are the original's.
 
 **Not done**: a second run, to give the spread a figure; the frames after the pause is lifted, where the AI's first
 orders would show; and the day's ledger for Japan on the two entry days, which is what would say where the 115 go.
