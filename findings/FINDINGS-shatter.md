@@ -98,7 +98,12 @@ they differ only in which message is shown.
 
 `CUnit::FindRetreatProvince` (`0x1C5D50`) walks the provinces adjacent to the unit's own,
 over the path node's edge array, and keeps the **best scoring** one. A candidate has to be
-passable and to pass the unit's virtual slot 13; its score is then built from *its* own
+passable, to pass the unit's **slot 34, `MayStandIn`** (`+0x88`, called at `0x5C5EF6`), and not to
+lie over an edge `IsCrossingBlocked` closes, an air unit (slot 17) let off that one; a land province
+has to pass slot 19, `CanRetreatToProvince` (`FINDINGS-landbattle.md`, section 4), too. This
+said slot 13 until the bytes were read again. `MayStandIn` is the test a march asks
+(`FINDINGS-movement.md`, section 3.1), so a beaten unit may fall back into any land it may march
+into, a friend's that is not in the war included. Its score is then built from *its* own
 neighbours:
 
 | the candidate's neighbour is | |
@@ -180,6 +185,8 @@ orders, the interface's selection - takes its regiments off it through
 
 - ~~**`CCountry +0xD4`**, the national value that scales the shatter threshold's base.
   Everything else in that formula is named.~~ - the officer ratio; corrected above, 2026-12-02.
-- The virtual at slot 13 that filters retreat candidates, and the test at `0x0EFA00` that
-  lets a neighbour score the full 1000 without being the owner's.
+- ~~The virtual at slot 13 that filters retreat candidates, and the test at `0x0EFA00` that
+  lets a neighbour score the full 1000 without being the owner's.~~ - the first is slot 34,
+  `MayStandIn`, corrected above; the second is `CCountry::CanOperateIn`, on one side or a
+  co-belligerent that is no enemy (`FINDINGS-liveread.md`, section 41).
 - What `CGameState::RemoveUnit`'s two flag arguments select.
