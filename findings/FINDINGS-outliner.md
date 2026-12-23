@@ -256,7 +256,8 @@ It has no frames: it is shown or hidden. The sprite `GFX_outliner_move_arrow` is
 - **It is shown exactly when the unit has a path** (`CUnit +0x140 > 0`).
 - Nothing marks a battle, a retreat, a strategic redeployment or being carried.
 - Land row: set in `Update` (every update) and in `Show` (slot 10 of the `+0x1C` table).
-- Fleet and air rows: set **only in `Show`** (0x6B4DB0). Their `Update` never touches it, so a fleet's arrow changes only when its row is shown again. A base row's arrow is always hidden.
+- Fleet and air rows: set only in `Show` (0x6B4DB0); their `Update` never touches it. **`Show` runs every frame for every row in view, so the arrow is as current as a land row's.** `COutLiner::Refresh`, a pass a frame, ends on both its paths - rows made again or not (`jmp 0x6A74FB` at 0x6A5CD1) - with `GuiListBox::SetSize` (0x6A75B6 or 0x6A762D), which has no test of an unchanged size and always calls slot 27, `GuiListBox::Layout` (0x67954E); and `Layout` calls slot 10, `Show`, of each row it places (0xA8E8B6 in the rows mode, 0xA8E611 in the heights mode). A base row's arrow is always hidden.
+- **Corrected.** This said that a fleet's arrow changes only when its row is shown again, which was read as *when the row is made*; the rewrite built that and its arrows stood still. The maintainer knows the original's to be right at all times, and the calls above are why.
 
 ### B.5 The tree: `expand_button`
 
@@ -348,7 +349,7 @@ There is no Shift, Ctrl or double-click handling: nothing reads the keyboard or 
 - There is no space between the name and `(`.
 - A base row's `info_text` is `0`, though its tooltip gives the real unit count.
 - Fleet and air rows are never indented (the offset is looked up and discarded) and never get the green name or the star.
-- The fleet and air arrow is refreshed only in `Show`, not in `Update`.
+- The fleet and air arrow is refreshed in `Show` and not in `Update`, which shows nowhere: `Show` runs each frame (B.4).
 - The expand frame is never refreshed after construction.
 - A fleet or air row whose unit is not the player's selects its province on a click.
 - The fleet and air `IsWanted` answers true for any row whose province (fixed when the row was made) has the base built, whatever happened to the unit since. If a fleet row's unit stops resolving, the row behaves as a base row (`OL_NAVAL_BASE` tooltip, province click). Whether the builder ever lets that happen is reader A's question.
