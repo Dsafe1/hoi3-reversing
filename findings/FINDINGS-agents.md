@@ -590,6 +590,15 @@ Each detached ship gets a fresh id (type `word[0x1A857EC] + 0x1268`, serial `++[
 `0x8D1BA4`, `0x8D1BEB`), and its role's count is decremented. **So each surplus ship becomes a one-ship fleet of its
 own, the earliest in the list first, and the fleet keeps its last four of a kind.**
 
+**Neither split asks whether the ship may be moved** (confirmed on the listing, not watched live). From the test that picks the ship to
+the new fleet's command - VA `0x8D1AD0`-`0x8D1BA4` for the caps, `0x8D121C`-`0x8D12EA` for damaged ships - the only bytes of the
+ship's definition read are capital, transport and sub; `is_buildable` (`+0x36`), the loan (`CUnit +0x290`) and
+`CUnit_CanTakeSubUnit` (`0xE1010`) are not asked, nor in `PostCreateUnitCommand`, `UnitHasBlockingOrder` or
+`CUnit_IsAtOwnBase`. The transfer's `Execute` asks them all. So a ship of a type with `is_buildable = no`, or one of a fleet on
+loan, gives an **empty fleet**: made, refused its ship, disbanded in the unit's own hour (`FINDINGS-effectrun.md`, section 3.13),
+and made again at the next pass. In the base game only the headquarters and partisan brigades are not buildable, so there it
+takes a fleet on loan; BlackICE has two ships that are not, `convoy_raider` and `destroyer`.
+
 **Merge**: a fleet with **no transports and fewer than 6 ships** takes the **first** partner in ready-vector order that
 is not itself and not already handled. Over the two fleets' summed counts the partner is rejected when:
 
@@ -726,8 +735,8 @@ strength, organisation and leader rules through the usual defines.
 
 ### C.10 Not settled
 
-- `0xD52A0`'s war branch, the route test for a fleet going to port; `0xE1010` past the combat test (whether a transfer is
-  refused); `0x4B4200`'s province score.
+- `0xD52A0`'s war branch, the route test for a fleet going to port; ~~`0xE1010` past the combat test (whether a transfer is
+  refused)~~ read whole (`FINDINGS-reorgwindow.md`, section B.1); `0x4B4200`'s province score.
 - Which way `InsertUnitByRange` keeps its order, which decides which air partner comes first.
 - Whether `+0x84` is ever set again in peace; the intercept phase's join rule's power arithmetic.
 - The 4 "corps under navies" of the census - an artefact of keying units by id alone (section B.8).
