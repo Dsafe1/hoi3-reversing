@@ -108,5 +108,8 @@ its picture's right edge on the screen's if this is right, and 1024 from its lef
 - Which button event calls the handler, and what calls `CFixedWindow::BeginDrag`.
 - What the background's slot 61 answers for a plain picture and for a tile (section 4).
 - What the other four observers' handlers do. The one at `+0x1E8` holds `0xAC1B80`, a jump to the window's own
-  slot 11 (`0xAC11D0`), which the record has as `BringToFront`: a press on the window raises it, by the name.
+  slot 11 (`0xAC11D0`), `BringToFront`: a press raises the window, but it is hung on the background only where the file says
+  `click_to_front`, which none does. A dialog has an observer of its own for it (`FINDINGS-guistatic.md`, section 6.5). The
+  one at `+0xF8` holds `0xAC35E0`, which only stores the pointer's point in `drag_last`; it stands at the observer's +0x10, the
+  press, while `Drag` at `+0xA8` stands at +8, the click. How a held drag follows from those two was not worked out.
 - Whether anything outside the window's code writes `drag_margin`.

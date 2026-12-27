@@ -64,15 +64,22 @@ Slot 18, `ret 8`: a pointer to two `short`s, x and y, and a 16-bit frame. Answer
 
 So the point is in the texture's own pixels, measured from the frame's corner.
 
+## 5. Who asks it, and what a cornered tile answers
+
+**`C2dObject::IsUnderPoint`** (`0x65F210`, slot 20 of the drawn objects: `CSprite`'s table, the cornered tile's and five more;
+the name is ours) answers 1.0 or 0.0 for a point of the screen. The type's slot 16 says whether the point is in the
+rectangle; then the type's slot 18 is asked with **the point less the object's own corner, and the object's frame** (its slot
+25), and true is a miss. `CGraphics_CollectObjects` asks slot 20 of each object as it goes on the draw list, and
+`CGui::ProcessInput` gives the mouse to the topmost of those found. `confirmed`, the function read whole.
+
+**A `corneredTileSpriteType` answers slot 18 with its `allwaystransparent` alone** (`0x710670`, `mov al,[ecx+0xFC]`): it has no
+`transparencecheck` and looks at no pixel. So a dialog's shadow, a dozen pixels of its texture around the paper, takes the
+mouse like the rest. `confirmed`.
+
 ## What is not established
 
-- **Who asks it.** The test is called only through the table, and the 1,512 calls through slot 18 in the image were
-  not sorted to find which are on a sprite type. So that a click on a button goes to what lies under it where the test
-  answers true - the reason it exists - is *inferred*, from the key's name, the refusal's wording and the art: the top
-  bar's `GFX_speed_indicator` has the key and is drawn only in columns 4 to 13 of each 32-wide frame, the part that
-  overlaps the speed-up button is empty, and the speed-up button can be pressed there. Which frame the caller passes,
-  and how it turns a point of the screen into one of the texture, were not read either.
-- **What `allwaystransparent` on a sprite does for a button.** The test answers true for it, but with the caller
-  unread it is not known whether a button drawn with such a sprite can be pressed at all - `province_interface.gui`'s
+- ~~Who asks it.~~ Read since: section 5.
+- **What `allwaystransparent` on a sprite does for a button.** By section 5 its drawn object is under no point, so the
+  pointer does not find it; whether a button is reached another way was not read - `province_interface.gui`'s
   `occupier_flag` is one.
 - Slot 6 was read only across the refusal.

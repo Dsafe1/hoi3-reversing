@@ -508,7 +508,7 @@ hits, none on a list box, the +0xF4 word scan the positive control - so `GuiList
 happens. `C2dObject::SetScreenPosition` (slot 51) turns a screen point (W/2 + x, H/2 + y) into the local translation
 (x, -y) for a window's node, whose slot 54 answers a size of 0: a child window stands at its file position from its parent's
 corner. `click_to_front` (CWindowType +0x255) only attaches an observer to the background button (`0xAC01EC`), and no file
-of the base game, Their Finest Hour or BlackICE sets it. **Nothing clips** (`FINDINGS-listbox.md` section 4): BlackICE's
+of the base game, Their Finest Hour or BlackICE sets it; a dialog is raised by a press without it (6.5). **Nothing clips** (`FINDINGS-listbox.md` section 4): BlackICE's
 `bg_diplomacy`, 1280 wide at -85 in a 1120-wide window, is drawn whole.
 
 ### 6.2 Why BlackICE's faction sort buttons are not on screen
@@ -615,11 +615,33 @@ the popup window's slot 44 (`0x4383A9`, `0x4533E9`, `0x454E7B`, `0xA5601B`) - sl
 names left from EU3 (WECARDINALBRIBE, WEFCARDINABRIBE, CURIACONTROLLER, CARDINALBRIBE). So **a new popup stands under
 the older popups** - the cascade of `FINDINGS-messageshow.md`, section 3, point 11, runs down and right *underneath* -
 under an event's window, under the panels, and under a country screen and the picture behind it where one is up.
-Nothing was found that raises one afterwards (`CEU3Dialog::BringToFront`, slot 9, has callers among the diplomatic
-dialogs, none among the message dialogs - not searched exhaustively: `inferred`).
 
-**Nothing raises a window on a click.** `click_to_front` hangs slot 11 on the background's observer (the jump at
-`0xAC1B80`, `FINDINGS-windowdrag.md`), and no file sets the key (6.1).
+**A press on a dialog raises it, over every window there is** (`confirmed`; fragment `dialog-press-raises.json`). This
+section first said that nothing raises a popup afterwards and that nothing raises any window on a click. **Both were wrong**,
+and the maintainer's running game showed it: in an unmodded game two laws changed leave two popups, and a click on the one
+behind brings it in front, back and forth. The mistake was to look for the key alone. There are two ways a press can raise a
+window:
+
+- **`click_to_front`**, for a `windowType`: the constructor hangs the window's fifth observer (+0x1E8), a jump to slot 11
+  (`0xAC1B80`), on the background where the key is set (`0xAC01EC`). No file sets it (6.1), so **no plain window is raised by
+  a press** - an event's window, a panel, a country screen.
+- **`eu3dialogtype`, always.** `CEU3DialogGui::CEU3DialogGui` hands the base constructor a literal 0 for that argument
+  (`0x63DEA3`), whatever the file says, and then fills an observer of its own at +0x508 (`0x63EAF0`) whose one handler is
+  `VcallThunk_Slot11` (`0x549E00`), and hangs it on the background (`0x63E0A4`..`0x63E0B1`) with one condition, that there is
+  a background. The handler stands at the observer's +0x10, its slot 4, which `GuiButton_NotifyPress` (`0xACFEE0`) calls: **the
+  left button going down**, and again in each frame it stays down (`GuiButton_Update`), not the click's release.
+
+So it is the press on the **background** that raises; one on a button of the dialog goes to that button and raises nothing. It
+is slot 11, so the dialog stands last under the root: over the other popups, the panels, an event's window, an open country
+screen and the top bar, until something else is made or raised. The mouse goes to what is drawn topmost (`CGui::ProcessInput`),
+so the raised one takes the next press too. **The soft shadow counts as the dialog**: a cornered tile is asked for no pixel
+(`FINDINGS-transparencecheck.md`, section 5). With the cascade's step of 10 the popup underneath can be pressed only on the 10
+pixels its rectangle reaches past the upper one's, or where the player has dragged them apart.
+
+Which windows: every `eu3dialogtype` that names a background - in the base game `DefaultPopup`, `CombatStartPopup`,
+`ElectionResultPopup`, `DefaultDialog` (an offer), `AllyCallDialog`, `DefaultConfirm`, `DefaultInfoDialog`,
+`ShieldedInformationDialog` and `VCConfirm`. The diplomacy requests, `DeclareWarDialog` and `ShareTechnologyDialog` name none and
+are not raised.
 
 *Not read*: where the panels the in-game screen makes as it is entered stand among each other, and whether showing
 one raises it; what closing the Statistics raises.

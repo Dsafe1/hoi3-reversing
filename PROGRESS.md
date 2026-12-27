@@ -28,9 +28,9 @@ how many objects a census found (taken 2026-09-20).
 | `read` | 193 |
 | `placed` | 136 |
 | `keys` | 74 |
-| `part` | 188 |
+| `part` | 189 |
 | `named` | 5 |
-| `RTTI` | 545 |
+| `RTTI` | 544 |
 | **all** | **1141** |
 
 ## What to read next
@@ -517,7 +517,7 @@ Objects the game makes and never persists: managers, caches, the AI.
 | `CDriftItem` | `CStandardlistboxItem` | 0x88 | 3 |  | 2 |  |  | part |  |
 | `CDropAndAssignUnitDeploymentCallback` | `CUnitDeploymentCallback` | 0xC | 2 |  | 1 |  | 1 | part |  |
 | `CEU3AI` | `CReloadableInterface` |  | 30 + 5 lua |  | 32 |  | 108 | read |  |
-| `CEU3DialogGui` | `CFixedWindow` |  |  |  | 2 |  |  | RTTI |  |
+| `CEU3DialogGui` | `CFixedWindow` |  | 1 |  | 2 |  |  | part |  |
 | `CEU3DirectSound` | `CDirectSound` |  |  |  | 17 |  | 1 | RTTI |  |
 | `CEU3Idler` | `CIdler` |  |  |  | 4 |  |  | RTTI |  |
 | `CEU3Minimap` | `CIcon` | 0x120 | 12 |  | 7 |  | 2 | read |  |
@@ -1240,7 +1240,7 @@ Windows, pages, sprites and the map's own drawing.
 
 | class | derives from | size | fields | placed | fn | doc | live | state | notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `C2dObject` | `CGraphicalObject` |  |  |  | 2 |  | 1,087 | RTTI |  |
+| `C2dObject` | `CGraphicalObject` |  |  |  | 3 |  | 1,087 | RTTI |  |
 | `C2dObjectType` | `CObjectType` |  |  |  |  |  |  | RTTI |  |
 | `C2dVisibleObject` | `C2dObject` |  |  |  |  |  |  | RTTI |  |
 | `CButton` | `TButton` |  |  |  | 1 |  |  | RTTI |  |
