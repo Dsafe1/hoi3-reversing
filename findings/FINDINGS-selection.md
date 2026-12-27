@@ -732,7 +732,13 @@ control: the same search finds `disband_multiunit`'s four, among them the toolti
   `CInGameIdler_UpdatePanels` in the same frame**, for each queued thing still selected (slot 45).
 - **A unit that ceases to exist** (destroyed, disbanded, merged away, no retreat): `CGameState::RemoveUnit` deselects it
   at once (slot 45), after first deselecting each selected unit a dying fleet carries (`0x684FB8`, `0x684FD6`).
-- **A land unit that goes aboard** stays selected with its row. Search: `CNavy::AddCarried` (`0x5CF040`..`0x5CF283`)
+- **A land unit put aboard by a load command** gives the whole selection up to its carrier: `CLoadArmyCommand::Execute`
+  (`0x5E3AD0`) keeps the unit's selected byte (`+4`) from before `AddCarried`, and where it was set calls the screen's
+  slot 46 (`0x5E3C89`, clear the selection) and then selects the fleet unless it is selected; `CLoadOnPlaneCommand::Execute`
+  (`0x5E4750`) does the same with the air unit (`FINDINGS-transport.md`, A.1 and D.2). So with several units selected the
+  first load leaves the carrier alone selected. `confirmed`. **Corrected**: this said a unit that goes aboard stays
+  selected, from a search that covered only the two functions below and not the commands that call them.
+- **Boarding itself** deselects nothing. Search: `CNavy::AddCarried` (`0x5CF040`..`0x5CF283`)
   and `CUnit_MergeInto` contain no call through the screen's slots 43 or 45 and no call to RemoveUnit. Positive
   control: the same search finds RemoveUnit's two slot-45 calls.
 - **A unit changing owner:** not looked for.
