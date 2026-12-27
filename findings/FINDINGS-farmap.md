@@ -244,7 +244,12 @@ Sxy, Sxx, Syy and N in 64-bit integers, and the extent in x and y. N = 0: stop, 
 Each line's ends truncated to int, rasterised by Bresenham (`MapLine_Rasterise`, at most 256,000 points), and trimmed by
 `MapLine_TrimToCountry` with sea allowed: cut to its first and last pixels of the country's own (the visited piece and
 controlled); emptied if any point is off the map; then the longest run of pixels that are own land, land with controller
-0, or sea - another country's land breaks a run, the first of equal runs wins. Each line's ends ordered left to right;
+0, or sea - another country's land breaks a run, the first of equal runs wins. **A pixel of no province does not break one**: a colour
+in no row of definition.csv is id 0, whose template is land (`FINDINGS-mapcache.md`, D.1) and whose controller is 0. TFH has
+14,188 such pixels [mod: map/provinces.bmp], and Canada's line A crosses several: over them it runs (836, 2013) to
+(1799, 1778) at the start of 1936, where a reading that stops at them leaves (1297, 1900) to (1799, 1778) and bends CANADA
+into the Arctic - OpenHOI3 did, and the maintainer saw it. A line with no point of the country's is not cut, and one with no
+run is kept whole. Each line's ends ordered left to right;
 **A kept where its squared length is strictly greater, else B**; L its length. **A name can cross the sea along it, never
 foreign land.**
 
