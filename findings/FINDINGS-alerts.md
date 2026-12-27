@@ -96,6 +96,8 @@ Provinces are deduplicated by pointer in order of first finding (`+0x9E0`).
 - not at war with a member of `C`'s faction
 - `EffectiveNeutrality <= INVITE_FACTION_NEUTRALITY` (`diplomacy +0x98`, defines; compared as thousandths)
 
+**It does not ask whether the country is a subject.** The walk (rva 0x2046D9 to 0x2048BC) reads no `isSubject` (`+0xF34`), while `CFactionAction::IsSelectable` greys the invitation of one (`FINDINGS-factionplay.md`, A.4, test 3). So the alert names a puppet of a country outside every faction, whom the diplomacy screen refuses to invite. Of that screen's other tests it leaves out the diplomat en route and the influence, whose cost is 0 in Their Finest Hour.
+
 The list of candidates (`+0x910`, country-database order) is rebuilt each pass.
 
 *Tooltip:* `§YPossibility to invite to Faction§W`; delayed `You can invite $LIST$ to your faction.`; LIST `FormatCountryTagList`: `Name (@TAG)`, `, ` between while two or more remain, ` ` + AND before the last. Re-rendered at Show and when the count changed.
