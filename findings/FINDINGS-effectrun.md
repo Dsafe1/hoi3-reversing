@@ -201,6 +201,10 @@ nothing, silently, unless the event's own trigger holds.
 
 **`change_province_name`** writes `CProvinceTemplate +0xB0` through `CProvince::SetName` and updates
 the label on the map.
+**The name does not survive a save** [confirmed]: `CProvince::SaveContents` (`0x95020`) writes 26 keys
+and `name` is not one of them, nor does it read the template's name, while `CProvince::LoadKey` takes a `name` and
+renames the province by it. So after a load the localisation's name is back. None of the 14168 province
+blocks of one of the original's saves has the key.
 
 **`strategic_resource`**: `none` stores the null resource and so takes one away. **A name no
 resource has stores null**, and the `RebuildStrategicResourceProvinces` that follows at once calls
