@@ -88,7 +88,7 @@ Starting a drawing needs a left press not already handled by the interface. Hold
 
 **Icons (3).** Press makes the object; while held its object transform is the camera at the moment and its position in it is the pick, rotation = `settings+0x104`. Release keeps it and selects it.
 
-**Text (5)**, with placing on: a preview object (plan `+0xC`) is made and each frame follows the mouse with the settings' text, size and rotation. A left press drops it on the plan (selected) and the next frame makes another; manager `+0x3A8` is the wait for release. If the tool stops being text the preview is destroyed and placing turned off.
+**Text (5)**, with placing on: a preview object (plan `+0xC`) is made and each frame follows the mouse with the settings' text, size and rotation. A left press drops it on the plan (selected) and the next frame makes another; manager `+0x3A8` is the wait for release. If the tool stops being text the preview is destroyed and placing turned off. **Closing the window leaves the preview on the map**: `BattlePlan_BeginText` puts it in the plan's own layer (the object at plan `+0x50`), `CBattlePlanManager::Hide` clears the selection and hides the window and does no more, and the update returns before any of this where the window is not up (its byte `+0x5B`, at the function's start) - so it stays where the mouse was, for as long as the plan's layer is drawn, until the window is up again. It is not on the plan's list of signs, so nothing saves it.
 
 **Select (0).** A press records the pick (`settings+0x20` and `+0x24/+0x28`). On release, if the distance from the press is at most 5.0 map units, the selection is cleared and `BattlePlan_HitTest` runs.
 
@@ -118,7 +118,7 @@ Border and arrow records are identical; borders have `text` too but none is ever
 
 Icon (MapInfoObject): type (`mapinfo` name), `positions` = the point, `matrix_transforms` = origin, `color`, `rotation` in radians (written as integer radians * 1000, e.g. `-2850`).
 
-Text sign: `positions`, `matrix_transforms`, `text`, `scale` (the text size * 1000), `rotation`; no colour in the file (saved list has no color for texts), and the object's colour stays 0, so **every text is drawn in the palette's first colour (red with the stock file)**.
+Text sign: `positions`, `matrix_transforms`, `text`, `scale` (the text size * 1000), `rotation`; no colour in the file (saved list has no color for texts), and the object's colour stays 0, so every text is drawn with `ArrowColorAlpha` the palette's first colour (red with the stock file). **On screen it is black, not red**: `PixelMapInfoText` in `mapinfo.fx` answers `tex2D(BodyMap, uv) * ArrowColorAlpha`, and the page of `allies_country` - `gfx/fonts/trebuchet_45.tga` - is (0,0,0) at every pixel with any alpha, so the product is black in any palette colour. BlackICE's page for the font, `acie.tga`, is (0,0,110) throughout, which the red's blue of 0.15 leaves at about (0,0,17), black to the eye. The font's `color` key is not in the product. (This said the texts are drawn red: it had the parameter and not the texture. The black is also what the maintainer sees in play.)
 
 Counts: the `arrows_count`, `icons_count`, `texts_count`, `borders_count` keys. **No maximum was found in any of the code read.**
 
