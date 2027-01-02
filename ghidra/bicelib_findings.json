@@ -78087,7 +78087,7 @@
    "namespace": "",
    "name": "CCombatManager_RecheckCountry",
    "confidence": "CERTAIN",
-   "evidence": "VA 0x430050 to the `ret 8` at 0x430134; one caller, CCountry::OnDiplomacyChanged (0x4E713C). Gathers the country's battles (0x430140) and finishes each whose slot 9 (IsLive) answers false (CCombat::Finish); sets `country +0xBB8` = 1; then for every unit of the country in no battle (+0x11C <= 0) and not retreating (+0x158): CCombatManager::CheckForCombat(unit, its province) - **so a declaration starts the battles of the two principals' idle units at once, and a unit alone in an enemy province takes control of it**. Ghidra's own analysis labels this address 'CCombatList::CCombatList'; it is not a constructor.\n(reversing/findings/FINDINGS-war.md)",
+   "evidence": "VA 0x430050 to the `ret 8` at 0x430134; one caller, CCountry::OnDiplomacyChanged (0x4E713C). Gathers the country's battles that are no longer live (CCountry_CollectEndedCombats, 0x30140), **asks each again** and finishes it (CCombat::Finish) where slot 9 (IsLive) still answers false - **which is what ends a battle as a peace is made** (a bombing, kept at CUnit +0x110 alone, is never gathered); sets `country +0xBB8` = 1; then for every unit of the country in no battle (+0x11C <= 0) and not retreating (+0x158), one on the march included: CCombatManager::CheckForCombat(unit, its province) - **so a declaration starts the battles of the two principals' idle units at once, and a unit alone in an enemy province takes control of it**. Ghidra's own analysis labels this address 'CCombatList::CCombatList'; it is not a constructor.\n(reversing/findings/FINDINGS-war.md)",
    "signature": {
     "convention": "__stdcall",
     "return": "void",
@@ -78100,6 +78100,31 @@
      {
       "name": "country",
       "type": "CCountry*"
+     }
+    ]
+   },
+   "labels": []
+  },
+  {
+   "rva": 196928,
+   "namespace": "",
+   "name": "CCountry_CollectEndedCombats",
+   "confidence": "CERTAIN",
+   "evidence": "0x430140 to the `ret 4` at 0x4301FE; called by CCombatManager_RecheckCountry (0x30050). Walks the country's units (`+0xBAC`, node `+8` next) in list order, and each unit's `combats` (`+0x114`) in list order, and appends to `out` every combat whose slot 9 (`CCombat::IsLive`) answers false and that is not on it yet, so each battle stands there once. `current_combat` (`+0x110`) is not looked at: an air unit's own bombing is not gathered here. The name is ours. See reversing/findings/FINDINGS-war.md, A.9.\n(reversing/findings/FINDINGS-war.md)",
+   "signature": {
+    "convention": "__stdcall",
+    "return": "void",
+    "hiddenReturn": false,
+    "params": [
+     {
+      "name": "country",
+      "type": "CCountry*",
+      "storage": "EAX"
+     },
+     {
+      "name": "out",
+      "type": "CList<CCombat*>*",
+      "storage": "stack:4"
      }
     ]
    },
@@ -106000,7 +106025,7 @@
    "namespace": "CCountryList",
    "name": "IsEnemy",
    "confidence": "CERTAIN",
-   "evidence": "Lua: CCountryList:IsEnemy   (script/LUA API.txt, CCountryList::IsEnemy)\nRegistered as: luabind::detail::memfun_registration<CCountryList,bool (__thiscall CCountryList::*)(CCountryTag),luabind::detail::null_type>\nluabind signature: bool IsEnemy(CCountryList&,CCountryTag)\nRecovered by emulating SetupAI (0x8EAE30): the registration object luabind builds for this def holds this address.",
+   "evidence": "Lua: CCountryList:IsEnemy   (script/LUA API.txt, CCountryList::IsEnemy)\nRegistered as: luabind::detail::memfun_registration<CCountryList,bool (__thiscall CCountryList::*)(CCountryTag),luabind::detail::null_type>\nluabind signature: bool IsEnemy(CCountryList&,CCountryTag)\nRecovered by emulating SetupAI (0x8EAE30): the registration object luabind builds for this def holds this address.\n\n0x5186A0, `ret 8`: whether the country given by value (three letters at `ebp+8`, its index at `ebp+0xC`) is an enemy of **any** on a list of country tags, ECX pointing at the list's first-node pointer. For each node, the country itself skipped by its index: yes where the country's status toward it (`CCountry +0xE28`, by index) holds a war (`+0x20`), or where either of the two is `REB`. No province is asked and no undeclared war counted, unlike CCountry::IsEnemy. What CCombat::IsLive asks of the two sides. The name is ours. See reversing/findings/FINDINGS-combatview.md, section 8.\n(reversing/findings/FINDINGS-combatview.md)",
    "signature": {
     "convention": "__thiscall",
     "return": "bool",
@@ -106012,7 +106037,12 @@
      }
     ]
    },
-   "labels": []
+   "labels": [
+    {
+     "namespace": "",
+     "name": "CountryNodes_AnyEnemyOf"
+    }
+   ]
   },
   {
    "rva": 1148720,
@@ -119170,8 +119200,8 @@
    "rva": 1500928,
    "namespace": "CCombat",
    "name": "IsLive",
-   "confidence": "TENTATIVE",
-   "evidence": "True where both sides have a country (+0x5C) and a unit (+0x48), no country of the attacker's is an enemy of the attacker's own list, and every country of each side is an enemy of the other side's. Slot 9. The unit panel's battle row is filled and may be clicked only while it holds. The name is ours. See reversing/findings/FINDINGS-combatview.md, section 8.\n(reversing/findings/FINDINGS-combatview.md)",
+   "confidence": "CERTAIN",
+   "evidence": "True where both sides have a country (+0x5C) and a unit (+0x48), no country of **either** side is an enemy of another of its own side, and every country of each side is an enemy of **at least one** of the other's (CountryNodes_AnyEnemyOf, 0x1186A0: a war in the status, or REB; an undeclared war does not count). Slot 9 of every kind but CGroundBombing. **What ends a battle when its war does**: CCombatManager_RecheckCountry finishes each on its units' lists that answers false - a bombing is not on them (CUnit +0x110 holds it), so a peace ends none. The unit panel's battle row is filled and may be clicked only while it holds. The name is ours. See reversing/findings/FINDINGS-combatview.md, section 8.\n(reversing/findings/FINDINGS-combatview.md)",
    "signature": {
     "convention": "__thiscall",
     "return": "bool",
@@ -170396,8 +170426,8 @@
    "rva": 3419232,
    "namespace": "CAirOrdersView",
    "name": "AddOrder",
-   "confidence": "TENTATIVE",
-   "evidence": "The air view's twin of CNavalOrdersView::AddOrder: an `order_entry` row with its `checkbox` and `name`. Read only as far as that; the name is ours. See reversing/findings/FINDINGS-seaair.md, section 2.\n(reversing/findings/FINDINGS-seaair.md)",
+   "confidence": "CERTAIN",
+   "evidence": "The air view's twin of CNavalOrdersView::AddOrder: an `order_entry` row with its `checkbox` and `name`, made whether or not the order can be given. Then for **every** unit of the selection, the unit put into the order: where the order is not rebase_air or rebase_to_carrier and COrder::IsTargetInRange fails, or where slot 11 (may this be given) says no, the checkbox is disabled (`+0x136` cleared) and the answer is false. So an air mission whose province is out of range of one of the selected units is listed and cannot be ticked. The name is ours. See reversing/findings/FINDINGS-seaair.md, section 2.\n(reversing/findings/FINDINGS-seaair.md)",
    "signature": {
     "convention": "__stdcall",
     "return": "bool",

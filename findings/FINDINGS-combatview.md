@@ -223,8 +223,11 @@ a bombing `BOMBING_OF` in its place. Nothing else goes into it.
 
 `CCombatEntry::Update` (`0x756D60`, slot 9 of its second table) does nothing unless the battle is
 still one of the unit's (`CUnit +0x114`, or `+0x110`) and `CCombat::IsLive` (`0x56E700`, slot 9)
-says so - both sides with a country and a unit, and every country of each an enemy of the other
-side. Then:
+says so - both sides with a country and a unit, no country of either side an enemy of its own
+side, and every country of each an enemy of **at least one** of the other side's. That last is
+`CountryNodes_AnyEnemyOf` (`0x5186A0`): a war in the two countries' status, or either of them `REB`;
+an undeclared war does not count. It is also the test that ends a battle when its war does
+(`FINDINGS-war.md`, A.9). Then:
 
 | element | what it is given |
 | --- | --- |
@@ -552,9 +555,10 @@ land arm - its unit's products and a tenth of its arms - and a ship or a wing it
 products and nothing else. So the regiments of a division under bombs are worth what they are
 in a land battle, and a side with no unit is worth the least there is, 1.
 
-**The row in a unit's panel** (section 8) is made for a unit's bombing as for its battles, and a
-bombing's slot 9 is the shared "true", so the row is written for as long as the bombing is the
-unit's. Its name is `BOMBING_OF` and the province.
+**The row in a unit's panel** (section 8) is made for a unit's bombing as for its battles. Slot 9 is the
+shared "true" for `CGroundBombing` alone, the bombing of a province's buildings, so its row is written
+for as long as the bombing is the unit's; `CLandBombing` and `CNavalBombing` hold `CCombat::IsLive`
+(`vtable.py --holding 0x56E700`), so theirs is written while the two sides are at war. Its name is `BOMBING_OF` and the province.
 
 ## 14. What the map shows of a battle that is not on land
 

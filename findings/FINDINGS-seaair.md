@@ -294,6 +294,9 @@ answer false) where
     the order is not 0x574 or 0x573 and COrder::IsTargetInRange(order, unit, province) fails
     or the order's slot 11 says no
 
+This holds of every air order, not the reserve alone: a mission whose province is out of range of one of
+the selected units is listed greyed and cannot be ticked, and with no row ticked there is no accept.
+
 **Slot 11, `CAirReserveOrder::MayBeGiven`** (`0x5962B0`): the unit in no battle (`+0x11C`
 under 1); the province's air base built (`CMapProvince +0x304`, its `+0x20`, above nought);
 the unit's slot 34, `MayStandIn(province)`. Nothing about the controller - `CReserveOrder`'s

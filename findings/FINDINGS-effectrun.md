@@ -446,7 +446,8 @@ provinces appended to `+0x38`, duplicates kept - links the war into `+0xC10` onc
 
 `end_war = TAG` takes **TAG** out of the war they share - from the attackers if it is one, otherwise
 `RemoveDefender` unconditionally - and then each of TAG's vassals; the rebuilds and
-`OnDiplomacyChanged` run for every vassal, those not in the war too.
+`OnDiplomacyChanged` run for every vassal, those not in the war too, then for the one that leaves, then
+for the other - which is what ends the battles between them (`FINDINGS-war.md`, A.9).
 
 `leave_faction` walks every war and takes the scope out where the first-listed member of its own side
 is the faction's leader, then `OnDiplomacyChanged` and `LeaveFaction(false)`, which writes no history.

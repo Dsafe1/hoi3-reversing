@@ -247,8 +247,10 @@ and `+0x94 = 1`; at peace (flags 0, 0) it is taken off a country nobody plays on
 also rebuilds the AI's strategy and theatres.
 
 **Units and battles.** `OnDiplomacyChanged` on the two principals runs `CCombatManager_RecheckCountry`
-(rva `0x30050`), which finishes battles no longer live and runs `CheckForCombat` for every idle unit not
-retreating - **battles start at once, and a unit alone in an enemy province takes control of it at
+(rva `0x30050`), which gathers the country's battles that are no longer live - its units in their order,
+each unit's battles in theirs, each battle once (`CCountry_CollectEndedCombats`, rva `0x30140`) - asks each
+again, finishes it, and runs `CheckForCombat` for every unit in no battle and not retreating, those on
+the march too - **battles start at once, and a unit alone in an enemy province takes control of it at
 once** (CheckForCombat's step 5); then `UnitList_MarkTrespassers` (rva `0x1D6230`) sets `CUnit +0x1A8` on
 units standing where their owner may not go - no attacking, no capture, full speed, may walk through,
 and the AI pulls them home. **Nothing moves them**, and war is itself leave to enter, so a declaration
@@ -879,6 +881,11 @@ RECIPIENT as names.
 **DECLINE (type 1):** only where the actor is the local player, the `diplomaticfailure` sound and
 `PEACEDECLINE` at the recipient's capital. Nothing else - no relation, no cost.
 
+**The battles end with the war.** `OnDiplomacyChanged` of step 7 finishes at once every battle between
+countries no longer at war (A.9; the test is `CCombat::IsLive`, `FINDINGS-combatview.md`, section 8). A
+bombing of any kind is not looked at: the walk is of the units' lists of battles (`CUnit +0x114`), and a
+bombing is kept at `+0x110` alone (`CUnit::AttachCombat`, `0x5BFE80`), so a peace ends none of them.
+
 **PROPOSE (type 0):** nothing beyond the generic `Execute`, which sets the seven-day
 `next_offer_allowed`.
 
@@ -1141,7 +1148,8 @@ by jumps from `0x4E9286`, `0x4E92C7` and `0x4E92DE` - the trap 3 the record owed
    - every vassal, in the war or not, gets `CCountry_RefreshDiplomacy` and `OnDiplomacyChanged`.
 8. **B is not empty:** the country stays in the war. `CWar::RemoveWarGoalsOf(war, country)` deletes
    its goals and every goal against it, the same is done for each vassal, which is then refreshed.
-9. **Refreshes:** every country on A, then the country itself.
+9. **Refreshes:** every country on A, then the country itself. Each refresh, those of the vassals in step
+   7 included, ends the battles no longer live (A.9) - before the land of step 10 is handed back.
 10. **Occupied land goes back.** Each province the country controls but does not own is returned to
     its owner (`Province_SetController(p, owner, now, 1, 0, 0)`) when the owner is no longer at war
     with it, or the owner is a government in exile whose war with it is this one.
